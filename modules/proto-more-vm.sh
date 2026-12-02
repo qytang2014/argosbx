@@ -1,4 +1,8 @@
-# vmpt more instances (private module, loop). Inserted into xrsbvm()
+# vmpt more instances (private module, loop). Inserted into
+# installsb() after the first instance. Sing-box-only since upstream
+# 2025152 (vmess-ws has no Xray inbound anymore): always appends to
+# sb.json. Shares uuid and the ws path ${uuid}-vm, own port and tag
+# vmess-sb-N.
 # fallback: port_get/port_set 未定义时（孤立测试），用旧文件方式
 if ! command -v port_get >/dev/null 2>&1; then
 port_get(){ local key="$1"; cat "$HOME/agsbx/port_$key" 2>/dev/null; }
@@ -6,9 +10,6 @@ fi
 if ! command -v port_set >/dev/null 2>&1; then
 port_set(){ local key="$1" val="$2"; echo "$val" > "$HOME/agsbx/port_$key"; }
 fi
-# after the first instance. Same rule as the first instance: xr.json
-# when Xray is installed, otherwise sb.json. Shares uuid and the
-# ws path ${uuid}-vm, own port and tag vmess-xr-N / vmess-sb-N.
 if [ -n "${vmpt_more:-}" ]; then
   _pm_idx=2; _pm_rest="$vmpt_more"
   while :; do
@@ -20,36 +21,7 @@ if [ -n "${vmpt_more:-}" ]; then
     *[!0-9]*) echo "vmpt 更多实例端口格式错误，已跳过：$_pm_p"; _pm_idx=$((_pm_idx + 1)); [ "$_pm_rest" = "__DONE__" ] && break || continue;; esac
     port_set "vm_ws$_pm_idx" "$_pm_p"
     echo "Vmess-ws${_pm_idx}端口：$_pm_p"
-    if [ -e "$HOME/agsbx/xr.json" ]; then
-      cat >> "$HOME/agsbx/xr.json" <<EOF
-        {
-            "tag": "vmess-xr-$_pm_idx",
-            "listen": "::",
-            "port": ${_pm_p},
-            "protocol": "vmess",
-            "settings": {
-                "clients": [
-                    {
-                        "id": "${uuid}"
-                    }
-                ]
-            },
-            "streamSettings": {
-                "network": "ws",
-                "security": "none",
-                "wsSettings": {
-                  "path": "${uuid}-vm"
-            }
-        },
-            "sniffing": {
-            "enabled": true,
-            "destOverride": ["http", "tls", "quic"],
-            "metadataOnly": false
-            }
-         },
-EOF
-    else
-      cat >> "$HOME/agsbx/sb.json" <<EOF
+    cat >> "$HOME/agsbx/sb.json" <<EOF
 {
         "type": "vmess",
         "tag": "vmess-sb-$_pm_idx",
@@ -69,7 +41,6 @@ EOF
         }
     },
 EOF
-    fi
     _pm_idx=$((_pm_idx + 1)); [ "$_pm_rest" = "__DONE__" ] && break
   done
 fi

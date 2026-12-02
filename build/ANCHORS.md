@@ -14,10 +14,10 @@
 | 类别 | 数量 | 决定 |
 | --- | --- | --- |
 | A 模块插入 | 55 | 全部保留 |
-| B 直接内容 patch | 171 | 全部保留 |
+| B 直接内容 patch | 170 | 全部保留 |
 | C 可转 hook | 19 | 迁移 7（分发链），保留 12（订阅/分组列表，见原因） |
 | D 其他 | 1 | 保留 |
-| **合计** | **246** | **迁移后 240**（7 个分发锚点 → 1 个 `dispatch-hook`；auto-sni 2026-11-21 加 2 个 A 锚点；Reality-443 泛化 2026-11-22 加 6 个 B 锚点；reym-autosync 2026-11-23 删 4 个 B 锚点） |
+| **合计** | **245** | **迁移后 239**（7 个分发锚点 → 1 个 `dispatch-hook`；auto-sni 2026-11-21 加 2 个 A 锚点；Reality-443 泛化 2026-11-22 加 6 个 B 锚点；reym-autosync 2026-11-23 删 4 个 B 锚点；2025152 同步删 index-stray-cite-line 1 个 B 锚点——上游已删 stray 行） |
 
 第 3 步第 1 批（已做，见下）：子命令分发 7 个锚点 → 1 个 `run_hook dispatch` 调用锚点 + 9 个 handler（写进对应 `modules/*.sh`，`register_hook dispatch` 注册）。`BUDGET` 由 242 改为 236。
 
@@ -273,7 +273,6 @@
 | index-vmtls-protokeys | B | 保留：protoKeys 加 vmtls |
 | index-add-handler | B | 保留：add 命令处理 |
 | index-add-output | B | 保留：add 输出命令 |
-| index-stray-cite-line | B | 保留：删上游 stray 行 |
 | index-quote-escape-fix | B | 保留：修上游引号转义 typo |
 
 ## container（55：A 12，B 43）

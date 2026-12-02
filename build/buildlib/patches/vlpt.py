@@ -4,17 +4,20 @@ from ..util import read, replace
 
 
 def apply(t, ctx):
-    # --- vmess-ws-tls inbound (main): insert xrsbvmtls after xrsbvm ---
+    # --- vmess-ws-tls inbound (main): xrsbvmtls stays dual-engine
+    # (2025152 made hy2/vm/so Sing-box-only upstream; vmtls is private
+    # and unchanged). The function definition goes before installxray;
+    # the call goes before warpsx in all three ins() branches, after
+    # the kernel install created xr.json/sb.json and before xrsbout
+    # closes the JSON. "warpsx\nxrsbout" appears exactly 3 times
+    # there (the definition line is "warpsx(){" so it is safe).
     vmtls_mod = read("modules/vmtls.sh")
-    t = replace(t, "xrsbso(){\nif [ -n \"$sop\" ]; then",
-                vmtls_mod + "xrsbso(){\nif [ -n \"$sop\" ]; then", "vmtls-inbound", 1)
-    # Call it after xrsbvm in all three ins() branches (xrsbvm line
-    # appears exactly 3 times there; xrsbvm is also defined once, but
-    # the definition line is "xrsbvm(){" not "xrsbvm\n", so this is safe).
-    n = t.count("xrsbvm\nxrsbso")
+    t = replace(t, "installxray(){\n",
+                vmtls_mod + "installxray(){\n", "vmtls-inbound", 1)
+    n = t.count("warpsx\nxrsbout")
     if n != 3:
         print(f"BUILD FAIL: vmtls-call: expected 3 occurrence(s), found {n}", file=sys.stderr); sys.exit(1)
-    t = t.replace("xrsbvm\nxrsbso", "xrsbvm\nxrsbvmtls\nxrsbso")
+    t = t.replace("warpsx\nxrsbout", "xrsbvmtls\nwarpsx\nxrsbout")
     t = replace(t, 'export agqc=\\"${agqc}\\" alns=\\"${alns}\\" ',
                 'export agqc=\\"${agqc}\\" alns=\\"${alns}\\" ym=\\"${ym}\\" certmode=\\"${certmode}\\" certsrc=\\"${certsrc}\\" vlpt_kernel=\\"${vlpt_kernel}\\" egress_nodes=\\"${egress_nodes}\\" egress_bind=\\"${egress_bind}\\" egress_rules=\\"${egress_rules}\\" ', "recovery-line", 1)
 
@@ -40,7 +43,7 @@ if [ -n "$vlp" ]; then
     sb|singbox|sing-box) vlpt_on="sb" ;;
     *)
       if [ "$xhp" = yes ] || [ "$vxp" = yes ] || [ "$vwp" = yes ] || [ "$xup" = yes ] || [ "$xcp" = yes ]; then vlpt_on="xray";
-      elif [ "$nvp" = yes ] || [ "$tup" = yes ] || [ "$anp" = yes ] || [ "$arp" = yes ] || [ "$ssp" = yes ]; then vlpt_on="sb";
+      elif [ "$nvp" = yes ] || [ "$tup" = yes ] || [ "$anp" = yes ] || [ "$arp" = yes ] || [ "$ssp" = yes ] || [ "$sop" = yes ] || [ "$vmp" = yes ] || [ "$hyp" = yes ]; then vlpt_on="sb";
       else vlpt_on="xray"; fi ;;
   esac
 fi
@@ -57,14 +60,14 @@ fi
     # This is a call insertion inside ins(), an upstream function, so it
     # is a new anchor (A); there is no hook point inside ins() to hang
     # it on (see build/ANCHORS.md).
-    t = replace(t, 'if [ "$nvp" != yes ] && [ "$tup" != yes ] && [ "$anp" != yes ] && [ "$arp" != yes ] && [ "$ssp" != yes ] && [ "$snp" != yes ]; then',
+    t = replace(t, 'if [ "$nvp" != yes ] && [ "$tup" != yes ] && [ "$anp" != yes ] && [ "$arp" != yes ] && [ "$ssp" != yes ] && [ "$snp" != yes ] && [ "$sop" != yes ] && [ "$vmp" != yes ] && [ "$hyp" != yes ]; then',
                 '# Reality 伪装域名自动探测：reym 未指定且装 Reality 协议时才探测（有 ym 也探测，除非 reym 已填），失败即停装（见 modules/auto-sni.sh）\n'
                 'if [ -z "${reym:-}" ] && { [ "$vlp" = yes ] || [ "$xhp" = yes ] || [ "$vxp" = yes ] || [ "$vwp" = yes ] || [ "$xup" = yes ] || [ "$xcp" = yes ] || [ "$arp" = yes ]; }; then\n'
                 '  auto_sni_resolve || exit 1\n'
                 'fi\n'
-                'if [ "$nvp" != yes ] && [ "$tup" != yes ] && [ "$anp" != yes ] && [ "$arp" != yes ] && [ "$ssp" != yes ] && [ "$snp" != yes ]; then', "auto-sni-call", 1)
-    t = replace(t, 'if [ "$nvp" != yes ] && [ "$tup" != yes ] && [ "$anp" != yes ] && [ "$arp" != yes ] && [ "$ssp" != yes ] && [ "$snp" != yes ]; then',
-                'if [ "$nvp" != yes ] && [ "$tup" != yes ] && [ "$anp" != yes ] && [ "$arp" != yes ] && [ "$ssp" != yes ] && [ "$vlpt_on" != "sb" ]; then', "vlpt-ins-xray-only", 1)
+                'if [ "$nvp" != yes ] && [ "$tup" != yes ] && [ "$anp" != yes ] && [ "$arp" != yes ] && [ "$ssp" != yes ] && [ "$snp" != yes ] && [ "$sop" != yes ] && [ "$vmp" != yes ] && [ "$hyp" != yes ]; then', "auto-sni-call", 1)
+    t = replace(t, 'if [ "$nvp" != yes ] && [ "$tup" != yes ] && [ "$anp" != yes ] && [ "$arp" != yes ] && [ "$ssp" != yes ] && [ "$snp" != yes ] && [ "$sop" != yes ] && [ "$vmp" != yes ] && [ "$hyp" != yes ]; then',
+                'if [ "$nvp" != yes ] && [ "$tup" != yes ] && [ "$anp" != yes ] && [ "$arp" != yes ] && [ "$ssp" != yes ] && [ "$sop" != yes ] && [ "$vmp" != yes ] && [ "$hyp" != yes ] && [ "$vlpt_on" != "sb" ]; then', "vlpt-ins-xray-only", 1)
     t = replace(t, 'elif [ "$xhp" != yes ] && [ "$vlp" != yes ] && [ "$vxp" != yes ] && [ "$vwp" != yes ] && [ "$xup" != yes ] && [ "$xcp" != yes ]; then',
                 'elif [ "$xhp" != yes ] && [ "$vxp" != yes ] && [ "$vwp" != yes ] && [ "$xup" != yes ] && [ "$xcp" != yes ] && [ "$vlpt_on" != "xray" ]; then', "vlpt-ins-sb-only", 1)
     t = replace(t, 'xhp="xhptargo"; vlp="vlptargo"; vxp="vxptargo"; vwp="vwptargo"; xup="xuptargo"; xcp="xcptargo"',

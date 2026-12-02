@@ -45,7 +45,7 @@ BLOCK=$(awk '/^vlpt_on=""$/ {p=1} p {print} /^fi$/ && p {exit}' "$F")
 [ -n "$BLOCK" ] || { echo "FAIL: could not extract vlpt_on block"; FAIL=1; }
 run_case() { # $1=label $2=vlpt_kernel_or_EMPTY $3=want $4..=flags to set to yes
   local label="$1" k="$2" want="$3"; shift 3
-  vlp=yes; vlp2=""; xhp=""; vxp=""; vwp=""; xup=""; xcp=""; nvp=""; tup=""; anp=""; arp=""; ssp=""; vlpt_kernel=""
+  vlp=yes; vlp2=""; xhp=""; vxp=""; vwp=""; xup=""; xcp=""; nvp=""; tup=""; anp=""; arp=""; ssp=""; sop=""; vmp=""; hyp=""; vlpt_kernel=""
   for f in "$@"; do eval "$f=yes"; done
   [ "$k" != "EMPTY" ] && vlpt_kernel="$k"
   eval "$BLOCK"
@@ -57,27 +57,30 @@ run_case "vlpt+xhttp auto" EMPTY xray xhp
 run_case "vlpt+tuic explicit xray" xray xray tup
 run_case "vlpt+xhttp explicit sb" sb sb xhp
 run_case "vlpt+tuic invalid kernel" bogus sb tup
+run_case "vlpt+hy2 auto" EMPTY sb hyp
+run_case "vlpt+vmws auto" EMPTY sb vmp
+run_case "vlpt+socks5 auto" EMPTY sb sop
 # no vlpt at all -> empty, regardless of other protocols
-vlp=""; vlp2=""; xhp=""; vxp=""; vwp=""; xup=""; xcp=""; nvp=""; tup=yes; anp=""; arp=""; ssp=""; vlpt_kernel=""
+vlp=""; vlp2=""; xhp=""; vxp=""; vwp=""; xup=""; xcp=""; nvp=""; tup=yes; anp=""; arp=""; ssp=""; sop=""; vmp=""; hyp=""; vlpt_kernel=""
 eval "$BLOCK"
 [ -z "$vlpt_on" ] || { echo "FAIL: no-vlpt vlpt_on=[$vlpt_on] want empty"; FAIL=1; }
 # vlpt2 removed: vlp2 must never drive vlpt_on any more. A vlp2=yes
 # left over from an old command is ignored by the vlpt_on block
 # (which now only checks vlp).
-vlp=""; vlp2=yes; xhp=""; vxp=""; vwp=""; xup=""; xcp=""; nvp=""; tup=""; anp=""; arp=""; ssp=""; vlpt_kernel=""
+vlp=""; vlp2=yes; xhp=""; vxp=""; vwp=""; xup=""; xcp=""; nvp=""; tup=""; anp=""; arp=""; ssp=""; sop=""; vmp=""; hyp=""; vlpt_kernel=""
 eval "$BLOCK"
 [ -z "$vlpt_on" ] || { echo "FAIL: vlp2-alone must not compute vlpt_on, got [$vlpt_on]"; FAIL=1; }
 # ins() branch decisions under the same cases (conditions as in built file)
 # vlpt+tuic auto: sb only (first branch false via vlpt_on=sb, second true)
-vlp=yes; vlp2=""; tup=yes; xhp=""; vxp=""; vwp=""; xup=""; xcp=""; nvp=""; anp=""; arp=""; ssp=""; vlpt_kernel=""; eval "$BLOCK"
-if [ "$vlpt_on" = "sb" ] && { [ "$nvp" != yes ] && [ "$tup" != yes ] && [ "$anp" != yes ] && [ "$arp" != yes ] && [ "$ssp" != yes ] && [ "$vlpt_on" != "sb" ]; }; then echo "FAIL: vlpt+tuic auto should not be xray-only"; FAIL=1; fi
+vlp=yes; vlp2=""; tup=yes; xhp=""; vxp=""; vwp=""; xup=""; xcp=""; nvp=""; anp=""; arp=""; ssp=""; sop=""; vmp=""; hyp=""; vlpt_kernel=""; eval "$BLOCK"
+if [ "$vlpt_on" = "sb" ] && { [ "$nvp" != yes ] && [ "$tup" != yes ] && [ "$anp" != yes ] && [ "$arp" != yes ] && [ "$ssp" != yes ] && [ "$sop" != yes ] && [ "$vmp" != yes ] && [ "$hyp" != yes ] && [ "$vlpt_on" != "sb" ]; }; then echo "FAIL: vlpt+tuic auto should not be xray-only"; FAIL=1; fi
 if [ "$xhp" != yes ] && [ "$vxp" != yes ] && [ "$vwp" != yes ] && [ "$xup" != yes ] && [ "$xcp" != yes ] && [ "$vlpt_on" != "xray" ]; then :; else echo "FAIL: vlpt+tuic auto should be sb-only"; FAIL=1; fi
 # vlpt alone auto: xray only
 tup=""; eval "$BLOCK"
-if [ "$nvp" != yes ] && [ "$tup" != yes ] && [ "$anp" != yes ] && [ "$arp" != yes ] && [ "$ssp" != yes ] && [ "$vlpt_on" != "sb" ]; then :; else echo "FAIL: vlpt alone auto should be xray-only"; FAIL=1; fi
+if [ "$nvp" != yes ] && [ "$tup" != yes ] && [ "$anp" != yes ] && [ "$arp" != yes ] && [ "$ssp" != yes ] && [ "$sop" != yes ] && [ "$vmp" != yes ] && [ "$hyp" != yes ] && [ "$vlpt_on" != "sb" ]; then :; else echo "FAIL: vlpt alone auto should be xray-only"; FAIL=1; fi
 # vlpt+xhttp explicit sb: both (first false via vlpt_on=sb, second false via xhp)
 xhp=yes; vlpt_kernel=sb; eval "$BLOCK"
-if [ "$nvp" != yes ] && [ "$tup" != yes ] && [ "$anp" != yes ] && [ "$arp" != yes ] && [ "$ssp" != yes ] && [ "$vlpt_on" != "sb" ]; then echo "FAIL: vlpt+xhttp sb should not be xray-only"; FAIL=1; fi
+if [ "$nvp" != yes ] && [ "$tup" != yes ] && [ "$anp" != yes ] && [ "$arp" != yes ] && [ "$ssp" != yes ] && [ "$sop" != yes ] && [ "$vmp" != yes ] && [ "$hyp" != yes ] && [ "$vlpt_on" != "sb" ]; then echo "FAIL: vlpt+xhttp sb should not be xray-only"; FAIL=1; fi
 if [ "$xhp" != yes ] && [ "$vxp" != yes ] && [ "$vwp" != yes ] && [ "$xup" != yes ] && [ "$xcp" != yes ] && [ "$vlpt_on" != "xray" ]; then echo "FAIL: vlpt+xhttp sb should not be sb-only"; FAIL=1; fi
 
 # 3. sing-box check on a vl-reality-sb inbound

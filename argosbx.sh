@@ -5470,6 +5470,181 @@ fi
 uuid=$(cat "$HOME/agsbx/uuid")
 echo "UUID密码：$uuid"
 }
+# Vmess-ws-tls (private module, main script only).
+# A DIRECT vmess + ws + TLS inbound, distinct from the plain vmess-ws
+# (vmpt, tls off) and from the Argo vmess-ws-tls links (which terminate
+# TLS at Cloudflare, not at this server). New protocol flag `vmtls`
+# (value = port, like vmpt); internal flag `vmt`.
+# Auto-group, like vmpt: it does NOT change ins() kernel branches.
+# xrsbvmtls writes to xr.json when Xray is installed, otherwise to
+# sb.json, exactly like xrsbvm. The TLS certificate is $certificateHTA /
+# $keyHTA (domain cert when ready, otherwise the self-signed pair), so
+# no new cert logic is needed. Path is ${uuid}-vmtls, distinct from
+# vmpt's ${uuid}-vm, so plain and TLS vmess can coexist.
+# Server inbounds carry no server_name: the single certificate is
+# presented regardless of the client's SNI, and the client side
+# (display: native link, Clash, sing-box) is what pins / verifies it.
+xrsbvmtls(){
+if [ -n "$vmt" ]; then
+vmt=vmtls
+port_vm_tls=$(port_resolve "vm_tls" "$port_vm_tls")
+echo "Vmess-ws-tls端口：$port_vm_tls"
+if [ -e "$HOME/agsbx/xr.json" ]; then
+cat >> "$HOME/agsbx/xr.json" <<EOF
+        {
+            "tag": "vmess-tls-xr",
+            "listen": "::",
+            "port": ${port_vm_tls},
+            "protocol": "vmess",
+            "settings": {
+                "clients": [
+                    {
+                        "id": "${uuid}"
+                    }
+                ]
+            },
+            "streamSettings": {
+                "network": "ws",
+                "security": "tls",
+                "tlsSettings": {
+                    "certificates": [
+                        {
+                            "certificateFile": "$certificateHTA",
+                            "keyFile": "$keyHTA"
+                        }
+                    ]
+                },
+                "wsSettings": {
+                  "path": "${uuid}-vmtls"
+            }
+        },
+            "sniffing": {
+            "enabled": true,
+            "destOverride": ["http", "tls", "quic"],
+            "metadataOnly": false
+            }
+         },
+EOF
+else
+cat >> "$HOME/agsbx/sb.json" <<EOF
+{
+        "type": "vmess",
+        "tag": "vmess-tls-sb",
+        "listen": "::",
+        "listen_port": ${port_vm_tls},
+        "users": [
+            {
+                "uuid": "${uuid}",
+                "alterId": 0
+            }
+        ],
+        "transport": {
+            "type": "ws",
+            "path": "${uuid}-vmtls",
+            "max_early_data":2048,
+            "early_data_header_name": "Sec-WebSocket-Protocol"
+        },
+        "tls": {
+            "enabled": true,
+            "certificate_path": "$certificateHTA",
+            "key_path": "$keyHTA"
+        }
+    },
+EOF
+fi
+else
+vmt=vmtlsargo
+fi
+# vmtls more instances (private module, loop). Inserted into
+# fallback: port_get/port_set 未定义时（孤立测试），用旧文件方式
+if ! command -v port_get >/dev/null 2>&1; then
+port_get(){ local key="$1"; cat "$HOME/agsbx/port_$key" 2>/dev/null; }
+fi
+if ! command -v port_set >/dev/null 2>&1; then
+port_set(){ local key="$1" val="$2"; echo "$val" > "$HOME/agsbx/port_$key"; }
+fi
+# xrsbvmtls() after the first instance. Same rule as the first
+# instance: xr.json when Xray is installed, otherwise sb.json.
+# Shares uuid, the TLS certificate pair and the ws path
+# ${uuid}-vmtls, own port and tag vmess-tls-xr-N / vmess-tls-sb-N.
+if [ -n "${vmtls_more:-}" ]; then
+  _pm_idx=2; _pm_rest="$vmtls_more"
+  while :; do
+    case "$_pm_rest" in *,*) _pm_p="${_pm_rest%%,*}"; _pm_rest="${_pm_rest#*,}";; *) _pm_p="$_pm_rest"; _pm_rest="__DONE__";; esac
+    _pm_p=$(printf '%s' "$_pm_p" | xargs 2>/dev/null || printf '%s' "$_pm_p")
+    case "$_pm_p" in ''|random)
+      _pm_p=$(port_get "vm_tls$_pm_idx" 2>/dev/null); if [ -z "$_pm_p" ]; then _pm_p=$(shuf -i 10000-65535 -n 1); fi
+      case "$_pm_p" in ''|*[!0-9]*) echo "vmtls 更多实例随机端口失败，已跳过第 $_pm_idx 个实例"; _pm_idx=$((_pm_idx + 1)); [ "$_pm_rest" = "__DONE__" ] && break || continue;; esac ;;
+    *[!0-9]*) echo "vmtls 更多实例端口格式错误，已跳过：$_pm_p"; _pm_idx=$((_pm_idx + 1)); [ "$_pm_rest" = "__DONE__" ] && break || continue;; esac
+    port_set "vm_tls$_pm_idx" "$_pm_p"
+    echo "Vmess-ws-tls${_pm_idx}端口：$_pm_p"
+    if [ -e "$HOME/agsbx/xr.json" ]; then
+      cat >> "$HOME/agsbx/xr.json" <<EOF
+        {
+            "tag": "vmess-tls-xr-$_pm_idx",
+            "listen": "::",
+            "port": ${_pm_p},
+            "protocol": "vmess",
+            "settings": {
+                "clients": [
+                    {
+                        "id": "${uuid}"
+                    }
+                ]
+            },
+            "streamSettings": {
+                "network": "ws",
+                "security": "tls",
+                "tlsSettings": {
+                    "certificates": [
+                        {
+                            "certificateFile": "$certificateHTA",
+                            "keyFile": "$keyHTA"
+                        }
+                    ]
+                },
+                "wsSettings": {
+                  "path": "${uuid}-vmtls"
+            }
+        },
+            "sniffing": {
+            "enabled": true,
+            "destOverride": ["http", "tls", "quic"],
+            "metadataOnly": false
+            }
+         },
+EOF
+    else
+      cat >> "$HOME/agsbx/sb.json" <<EOF
+{
+        "type": "vmess",
+        "tag": "vmess-tls-sb-$_pm_idx",
+        "listen": "::",
+        "listen_port": ${_pm_p},
+        "users": [
+            {
+                "uuid": "${uuid}",
+                "alterId": 0
+            }
+        ],
+        "transport": {
+            "type": "ws",
+            "path": "${uuid}-vmtls",
+            "max_early_data":2048,
+            "early_data_header_name": "Sec-WebSocket-Protocol"
+        },
+        "tls": {
+            "enabled": true,
+            "certificate_path": "$certificateHTA",
+            "key_path": "$keyHTA"
+        }
+    },
+EOF
+    fi
+    _pm_idx=$((_pm_idx + 1)); [ "$_pm_rest" = "__DONE__" ] && break
+  done
+fi
+}
 installxray(){
 echo
 echo "=========启用xray内核========="
@@ -6658,50 +6833,10 @@ EOF
     _pm_idx=$((_pm_idx + 1)); [ "$_pm_rest" = "__DONE__" ] && break
   done
 fi
-}
-
-xrsbhy2(){
 if [ -n "$hyp" ]; then
 hyp=hypt
 port_hy2=$(port_resolve "hy2" "$port_hy2")
 echo "Hysteria2端口：$port_hy2"
-if [ -e "$HOME/agsbx/xr.json" ]; then
-cat >> "$HOME/agsbx/xr.json" <<EOF
-    {
-      "tag": "hy2-xr",
-      "protocol": "hysteria",
-      "port": ${port_hy2},
-      "settings": {
-        "version": 2,
-        "clients": [
-          {
-            "auth": "${uuid}"
-          }
-        ]
-      },
-      "streamSettings": {
-        "network": "hysteria",
-        "security": "tls",
-        "tlsSettings": {
-		  "alpn": [
-             "h3"
-            ],
-          "certificates": [
-            {
-              "certificateFile": "$certificateHTA",
-              "keyFile": "$keyHTA"
-            }
-          ]
-        }
-      },
-	   "sniffing": {
-       "enabled": true,
-       "destOverride": ["http", "tls", "quic"],
-       "metadataOnly": false
-       }
-    },
-EOF
-else
 cat >> "$HOME/agsbx/sb.json" <<EOF
     {
         "type": "hysteria2",
@@ -6724,11 +6859,14 @@ cat >> "$HOME/agsbx/sb.json" <<EOF
         }
     },
 EOF
-fi
 else
 hyp=hyptargo
 fi
-# hypt more instances (private module, loop). Inserted into xrsbhy2()
+# hypt more instances (private module, loop). Inserted into
+# installsb() after the first instance. Sing-box-only since upstream
+# 2025152 (hy2 has no Xray inbound anymore): always appends to
+# sb.json. Shares uuid and the TLS certificate pair, own port and
+# tag hy2-sb-N.
 # fallback: port_get/port_set 未定义时（孤立测试），用旧文件方式
 if ! command -v port_get >/dev/null 2>&1; then
 port_get(){ local key="$1"; cat "$HOME/agsbx/port_$key" 2>/dev/null; }
@@ -6736,9 +6874,6 @@ fi
 if ! command -v port_set >/dev/null 2>&1; then
 port_set(){ local key="$1" val="$2"; echo "$val" > "$HOME/agsbx/port_$key"; }
 fi
-# after the first instance. Same rule as the first instance: writes to
-# xr.json when Xray is installed, otherwise to sb.json. Shares uuid
-# and the TLS certificate pair, own port and tag hy2-xr-N / hy2-sb-N.
 if [ -n "${hypt_more:-}" ]; then
   _pm_idx=2; _pm_rest="$hypt_more"
   while :; do
@@ -6750,44 +6885,7 @@ if [ -n "${hypt_more:-}" ]; then
     *[!0-9]*) echo "hypt 更多实例端口格式错误，已跳过：$_pm_p"; _pm_idx=$((_pm_idx + 1)); [ "$_pm_rest" = "__DONE__" ] && break || continue;; esac
     port_set "hy2$_pm_idx" "$_pm_p"
     echo "Hysteria2${_pm_idx}端口：$_pm_p"
-    if [ -e "$HOME/agsbx/xr.json" ]; then
-      cat >> "$HOME/agsbx/xr.json" <<EOF
-    {
-      "tag": "hy2-xr-$_pm_idx",
-      "protocol": "hysteria",
-      "port": ${_pm_p},
-      "settings": {
-        "version": 2,
-        "clients": [
-          {
-            "auth": "${uuid}"
-          }
-        ]
-      },
-      "streamSettings": {
-        "network": "hysteria",
-        "security": "tls",
-        "tlsSettings": {
-          "alpn": [
-             "h3"
-            ],
-          "certificates": [
-            {
-              "certificateFile": "$certificateHTA",
-              "keyFile": "$keyHTA"
-            }
-          ]
-        }
-      },
-       "sniffing": {
-       "enabled": true,
-       "destOverride": ["http", "tls", "quic"],
-       "metadataOnly": false
-       }
-    },
-EOF
-    else
-      cat >> "$HOME/agsbx/sb.json" <<EOF
+    cat >> "$HOME/agsbx/sb.json" <<EOF
     {
         "type": "hysteria2",
         "tag": "hy2-sb-$_pm_idx",
@@ -6809,13 +6907,9 @@ EOF
         }
     },
 EOF
-    fi
     _pm_idx=$((_pm_idx + 1)); [ "$_pm_rest" = "__DONE__" ] && break
   done
 fi
-}
-
-xrsbvm(){
 if [ -n "$vmp" ]; then
 vmp=vmpt
 port_vm_ws=$(port_resolve "vm_ws" "$port_vm_ws")
@@ -6824,35 +6918,6 @@ if [ -n "$cdnym" ]; then
 echo "$cdnym" > "$HOME/agsbx/cdnym"
 echo "80系CDN或者回源CDN的host域名 (确保IP已解析在CF域名)：$cdnym"
 fi
-if [ -e "$HOME/agsbx/xr.json" ]; then
-cat >> "$HOME/agsbx/xr.json" <<EOF
-        {
-            "tag": "vmess-xr",
-            "listen": "::",
-            "port": ${port_vm_ws},
-            "protocol": "vmess",
-            "settings": {
-                "clients": [
-                    {
-                        "id": "${uuid}"
-                    }
-                ]
-            },
-            "streamSettings": {
-                "network": "ws",
-                "security": "none",
-                "wsSettings": {
-                  "path": "${uuid}-vm"
-            }
-        },
-            "sniffing": {
-            "enabled": true,
-            "destOverride": ["http", "tls", "quic"],
-            "metadataOnly": false
-            }
-         }, 
-EOF
-else
 cat >> "$HOME/agsbx/sb.json" <<EOF
 {
         "type": "vmess",
@@ -6873,11 +6938,14 @@ cat >> "$HOME/agsbx/sb.json" <<EOF
         }
     },
 EOF
-fi
 else
 vmp=vmptargo
 fi
-# vmpt more instances (private module, loop). Inserted into xrsbvm()
+# vmpt more instances (private module, loop). Inserted into
+# installsb() after the first instance. Sing-box-only since upstream
+# 2025152 (vmess-ws has no Xray inbound anymore): always appends to
+# sb.json. Shares uuid and the ws path ${uuid}-vm, own port and tag
+# vmess-sb-N.
 # fallback: port_get/port_set 未定义时（孤立测试），用旧文件方式
 if ! command -v port_get >/dev/null 2>&1; then
 port_get(){ local key="$1"; cat "$HOME/agsbx/port_$key" 2>/dev/null; }
@@ -6885,9 +6953,6 @@ fi
 if ! command -v port_set >/dev/null 2>&1; then
 port_set(){ local key="$1" val="$2"; echo "$val" > "$HOME/agsbx/port_$key"; }
 fi
-# after the first instance. Same rule as the first instance: xr.json
-# when Xray is installed, otherwise sb.json. Shares uuid and the
-# ws path ${uuid}-vm, own port and tag vmess-xr-N / vmess-sb-N.
 if [ -n "${vmpt_more:-}" ]; then
   _pm_idx=2; _pm_rest="$vmpt_more"
   while :; do
@@ -6899,36 +6964,7 @@ if [ -n "${vmpt_more:-}" ]; then
     *[!0-9]*) echo "vmpt 更多实例端口格式错误，已跳过：$_pm_p"; _pm_idx=$((_pm_idx + 1)); [ "$_pm_rest" = "__DONE__" ] && break || continue;; esac
     port_set "vm_ws$_pm_idx" "$_pm_p"
     echo "Vmess-ws${_pm_idx}端口：$_pm_p"
-    if [ -e "$HOME/agsbx/xr.json" ]; then
-      cat >> "$HOME/agsbx/xr.json" <<EOF
-        {
-            "tag": "vmess-xr-$_pm_idx",
-            "listen": "::",
-            "port": ${_pm_p},
-            "protocol": "vmess",
-            "settings": {
-                "clients": [
-                    {
-                        "id": "${uuid}"
-                    }
-                ]
-            },
-            "streamSettings": {
-                "network": "ws",
-                "security": "none",
-                "wsSettings": {
-                  "path": "${uuid}-vm"
-            }
-        },
-            "sniffing": {
-            "enabled": true,
-            "destOverride": ["http", "tls", "quic"],
-            "metadataOnly": false
-            }
-         },
-EOF
-    else
-      cat >> "$HOME/agsbx/sb.json" <<EOF
+    cat >> "$HOME/agsbx/sb.json" <<EOF
 {
         "type": "vmess",
         "tag": "vmess-sb-$_pm_idx",
@@ -6948,217 +6984,13 @@ EOF
         }
     },
 EOF
-    fi
     _pm_idx=$((_pm_idx + 1)); [ "$_pm_rest" = "__DONE__" ] && break
   done
 fi
-}
-
-# Vmess-ws-tls (private module, main script only).
-# A DIRECT vmess + ws + TLS inbound, distinct from the plain vmess-ws
-# (vmpt, tls off) and from the Argo vmess-ws-tls links (which terminate
-# TLS at Cloudflare, not at this server). New protocol flag `vmtls`
-# (value = port, like vmpt); internal flag `vmt`.
-# Auto-group, like vmpt: it does NOT change ins() kernel branches.
-# xrsbvmtls writes to xr.json when Xray is installed, otherwise to
-# sb.json, exactly like xrsbvm. The TLS certificate is $certificateHTA /
-# $keyHTA (domain cert when ready, otherwise the self-signed pair), so
-# no new cert logic is needed. Path is ${uuid}-vmtls, distinct from
-# vmpt's ${uuid}-vm, so plain and TLS vmess can coexist.
-# Server inbounds carry no server_name: the single certificate is
-# presented regardless of the client's SNI, and the client side
-# (display: native link, Clash, sing-box) is what pins / verifies it.
-xrsbvmtls(){
-if [ -n "$vmt" ]; then
-vmt=vmtls
-port_vm_tls=$(port_resolve "vm_tls" "$port_vm_tls")
-echo "Vmess-ws-tls端口：$port_vm_tls"
-if [ -e "$HOME/agsbx/xr.json" ]; then
-cat >> "$HOME/agsbx/xr.json" <<EOF
-        {
-            "tag": "vmess-tls-xr",
-            "listen": "::",
-            "port": ${port_vm_tls},
-            "protocol": "vmess",
-            "settings": {
-                "clients": [
-                    {
-                        "id": "${uuid}"
-                    }
-                ]
-            },
-            "streamSettings": {
-                "network": "ws",
-                "security": "tls",
-                "tlsSettings": {
-                    "certificates": [
-                        {
-                            "certificateFile": "$certificateHTA",
-                            "keyFile": "$keyHTA"
-                        }
-                    ]
-                },
-                "wsSettings": {
-                  "path": "${uuid}-vmtls"
-            }
-        },
-            "sniffing": {
-            "enabled": true,
-            "destOverride": ["http", "tls", "quic"],
-            "metadataOnly": false
-            }
-         },
-EOF
-else
-cat >> "$HOME/agsbx/sb.json" <<EOF
-{
-        "type": "vmess",
-        "tag": "vmess-tls-sb",
-        "listen": "::",
-        "listen_port": ${port_vm_tls},
-        "users": [
-            {
-                "uuid": "${uuid}",
-                "alterId": 0
-            }
-        ],
-        "transport": {
-            "type": "ws",
-            "path": "${uuid}-vmtls",
-            "max_early_data":2048,
-            "early_data_header_name": "Sec-WebSocket-Protocol"
-        },
-        "tls": {
-            "enabled": true,
-            "certificate_path": "$certificateHTA",
-            "key_path": "$keyHTA"
-        }
-    },
-EOF
-fi
-else
-vmt=vmtlsargo
-fi
-# vmtls more instances (private module, loop). Inserted into
-# fallback: port_get/port_set 未定义时（孤立测试），用旧文件方式
-if ! command -v port_get >/dev/null 2>&1; then
-port_get(){ local key="$1"; cat "$HOME/agsbx/port_$key" 2>/dev/null; }
-fi
-if ! command -v port_set >/dev/null 2>&1; then
-port_set(){ local key="$1" val="$2"; echo "$val" > "$HOME/agsbx/port_$key"; }
-fi
-# xrsbvmtls() after the first instance. Same rule as the first
-# instance: xr.json when Xray is installed, otherwise sb.json.
-# Shares uuid, the TLS certificate pair and the ws path
-# ${uuid}-vmtls, own port and tag vmess-tls-xr-N / vmess-tls-sb-N.
-if [ -n "${vmtls_more:-}" ]; then
-  _pm_idx=2; _pm_rest="$vmtls_more"
-  while :; do
-    case "$_pm_rest" in *,*) _pm_p="${_pm_rest%%,*}"; _pm_rest="${_pm_rest#*,}";; *) _pm_p="$_pm_rest"; _pm_rest="__DONE__";; esac
-    _pm_p=$(printf '%s' "$_pm_p" | xargs 2>/dev/null || printf '%s' "$_pm_p")
-    case "$_pm_p" in ''|random)
-      _pm_p=$(port_get "vm_tls$_pm_idx" 2>/dev/null); if [ -z "$_pm_p" ]; then _pm_p=$(shuf -i 10000-65535 -n 1); fi
-      case "$_pm_p" in ''|*[!0-9]*) echo "vmtls 更多实例随机端口失败，已跳过第 $_pm_idx 个实例"; _pm_idx=$((_pm_idx + 1)); [ "$_pm_rest" = "__DONE__" ] && break || continue;; esac ;;
-    *[!0-9]*) echo "vmtls 更多实例端口格式错误，已跳过：$_pm_p"; _pm_idx=$((_pm_idx + 1)); [ "$_pm_rest" = "__DONE__" ] && break || continue;; esac
-    port_set "vm_tls$_pm_idx" "$_pm_p"
-    echo "Vmess-ws-tls${_pm_idx}端口：$_pm_p"
-    if [ -e "$HOME/agsbx/xr.json" ]; then
-      cat >> "$HOME/agsbx/xr.json" <<EOF
-        {
-            "tag": "vmess-tls-xr-$_pm_idx",
-            "listen": "::",
-            "port": ${_pm_p},
-            "protocol": "vmess",
-            "settings": {
-                "clients": [
-                    {
-                        "id": "${uuid}"
-                    }
-                ]
-            },
-            "streamSettings": {
-                "network": "ws",
-                "security": "tls",
-                "tlsSettings": {
-                    "certificates": [
-                        {
-                            "certificateFile": "$certificateHTA",
-                            "keyFile": "$keyHTA"
-                        }
-                    ]
-                },
-                "wsSettings": {
-                  "path": "${uuid}-vmtls"
-            }
-        },
-            "sniffing": {
-            "enabled": true,
-            "destOverride": ["http", "tls", "quic"],
-            "metadataOnly": false
-            }
-         },
-EOF
-    else
-      cat >> "$HOME/agsbx/sb.json" <<EOF
-{
-        "type": "vmess",
-        "tag": "vmess-tls-sb-$_pm_idx",
-        "listen": "::",
-        "listen_port": ${_pm_p},
-        "users": [
-            {
-                "uuid": "${uuid}",
-                "alterId": 0
-            }
-        ],
-        "transport": {
-            "type": "ws",
-            "path": "${uuid}-vmtls",
-            "max_early_data":2048,
-            "early_data_header_name": "Sec-WebSocket-Protocol"
-        },
-        "tls": {
-            "enabled": true,
-            "certificate_path": "$certificateHTA",
-            "key_path": "$keyHTA"
-        }
-    },
-EOF
-    fi
-    _pm_idx=$((_pm_idx + 1)); [ "$_pm_rest" = "__DONE__" ] && break
-  done
-fi
-}
-xrsbso(){
 if [ -n "$sop" ]; then
 sop=sopt
 port_so=$(port_resolve "so" "$port_so")
 echo "Socks5端口：$port_so"
-if [ -e "$HOME/agsbx/xr.json" ]; then
-cat >> "$HOME/agsbx/xr.json" <<EOF
-        {
-         "tag": "socks5-xr",
-         "port": ${port_so},
-         "listen": "::",
-         "protocol": "socks",
-         "settings": {
-            "auth": "password",
-             "accounts": [
-               {
-               "user": "${uuid}",
-               "pass": "${uuid}"
-               }
-            ],
-            "udp": true
-          },
-            "sniffing": {
-            "enabled": true,
-            "destOverride": ["http", "tls", "quic"],
-            "metadataOnly": false
-            }
-         }, 
-EOF
-else
 cat >> "$HOME/agsbx/sb.json" <<EOF
     {
       "tag": "socks5-sb",
@@ -7173,11 +7005,14 @@ cat >> "$HOME/agsbx/sb.json" <<EOF
      ]
     },
 EOF
-fi
 else
 sop=soptargo
 fi
-# sopt more instances (private module, loop). Inserted into xrsbso()
+# sopt more instances (private module, loop). Inserted into
+# installsb() after the first instance. Sing-box-only since upstream
+# 2025152 (socks5 has no Xray inbound anymore): always appends to
+# sb.json. Shares uuid as both username and password, own port and
+# tag socks5-sb-N.
 # fallback: port_get/port_set 未定义时（孤立测试），用旧文件方式
 if ! command -v port_get >/dev/null 2>&1; then
 port_get(){ local key="$1"; cat "$HOME/agsbx/port_$key" 2>/dev/null; }
@@ -7185,9 +7020,6 @@ fi
 if ! command -v port_set >/dev/null 2>&1; then
 port_set(){ local key="$1" val="$2"; echo "$val" > "$HOME/agsbx/port_$key"; }
 fi
-# after the first instance. Same rule as the first instance: xr.json
-# when Xray is installed, otherwise sb.json. Shares uuid as both
-# username and password, own port and tag socks5-xr-N / socks5-sb-N.
 if [ -n "${sopt_more:-}" ]; then
   _pm_idx=2; _pm_rest="$sopt_more"
   while :; do
@@ -7199,32 +7031,7 @@ if [ -n "${sopt_more:-}" ]; then
     *[!0-9]*) echo "sopt 更多实例端口格式错误，已跳过：$_pm_p"; _pm_idx=$((_pm_idx + 1)); [ "$_pm_rest" = "__DONE__" ] && break || continue;; esac
     port_set "so$_pm_idx" "$_pm_p"
     echo "Socks5${_pm_idx}端口：$_pm_p"
-    if [ -e "$HOME/agsbx/xr.json" ]; then
-      cat >> "$HOME/agsbx/xr.json" <<EOF
-        {
-         "tag": "socks5-xr-$_pm_idx",
-         "port": ${_pm_p},
-         "listen": "::",
-         "protocol": "socks",
-         "settings": {
-            "auth": "password",
-             "accounts": [
-               {
-               "user": "${uuid}",
-               "pass": "${uuid}"
-               }
-            ],
-            "udp": true
-          },
-            "sniffing": {
-            "enabled": true,
-            "destOverride": ["http", "tls", "quic"],
-            "metadataOnly": false
-            }
-         },
-EOF
-    else
-      cat >> "$HOME/agsbx/sb.json" <<EOF
+    cat >> "$HOME/agsbx/sb.json" <<EOF
     {
       "tag": "socks5-sb-$_pm_idx",
       "type": "socks",
@@ -7238,7 +7045,6 @@ EOF
      ]
     },
 EOF
-    fi
     _pm_idx=$((_pm_idx + 1)); [ "$_pm_rest" = "__DONE__" ] && break
   done
 fi
@@ -8225,7 +8031,7 @@ if [ -n "$vlp" ]; then
     sb|singbox|sing-box) vlpt_on="sb" ;;
     *)
       if [ "$xhp" = yes ] || [ "$vxp" = yes ] || [ "$vwp" = yes ] || [ "$xup" = yes ] || [ "$xcp" = yes ]; then vlpt_on="xray";
-      elif [ "$nvp" = yes ] || [ "$tup" = yes ] || [ "$anp" = yes ] || [ "$arp" = yes ] || [ "$ssp" = yes ]; then vlpt_on="sb";
+      elif [ "$nvp" = yes ] || [ "$tup" = yes ] || [ "$anp" = yes ] || [ "$arp" = yes ] || [ "$ssp" = yes ] || [ "$sop" = yes ] || [ "$vmp" = yes ] || [ "$hyp" = yes ]; then vlpt_on="sb";
       else vlpt_on="xray"; fi ;;
   esac
 fi
@@ -8233,31 +8039,22 @@ fi
 if [ -z "${reym:-}" ] && { [ "$vlp" = yes ] || [ "$xhp" = yes ] || [ "$vxp" = yes ] || [ "$vwp" = yes ] || [ "$xup" = yes ] || [ "$xcp" = yes ] || [ "$arp" = yes ]; }; then
   auto_sni_resolve || exit 1
 fi
-if [ "$nvp" != yes ] && [ "$tup" != yes ] && [ "$anp" != yes ] && [ "$arp" != yes ] && [ "$ssp" != yes ] && [ "$vlpt_on" != "sb" ]; then
+if [ "$nvp" != yes ] && [ "$tup" != yes ] && [ "$anp" != yes ] && [ "$arp" != yes ] && [ "$ssp" != yes ] && [ "$sop" != yes ] && [ "$vmp" != yes ] && [ "$hyp" != yes ] && [ "$vlpt_on" != "sb" ]; then
 installxray
-xrsbhy2
-xrsbvm
 xrsbvmtls
-xrsbso
 warpsx
 xrsbout
-tup="tuptargo"; anp="anptargo"; arp="arptargo"; ssp="ssptargo"; nvp="nvptargo"; snp="snptargo"
+tup="tuptargo"; anp="anptargo"; arp="arptargo"; ssp="ssptargo"; nvp="nvptargo"; snp="snptargo"; sop="soptargo"; vmp="vmptargo"; hyp="hyptargo"
 elif [ "$xhp" != yes ] && [ "$vxp" != yes ] && [ "$vwp" != yes ] && [ "$xup" != yes ] && [ "$xcp" != yes ] && [ "$vlpt_on" != "xray" ]; then
 installsb
-xrsbhy2
-xrsbvm
 xrsbvmtls
-xrsbso
 warpsx
 xrsbout
 xhp="xhptargo"; [ "$vlpt_on" = "sb" ] || vlp="vlptargo"; vxp="vxptargo"; vwp="vwptargo"; xup="xuptargo"; xcp="xcptargo"
 else
 installsb
 installxray
-xrsbhy2
-xrsbvm
 xrsbvmtls
-xrsbso
 warpsx
 xrsbout
 fi
@@ -9655,10 +9452,10 @@ echo "客户端端口：$port_sn"
 echo "客户端密码：$uuid"
 echo "版本号选择：6"
 echo
-echo "NekoboxF单节点分享："
+echo "安卓Throne客户端单节点分享："
 echo "$sn1_link"
 echo
-echo "Shadowrocket小火箭单节点分享："
+echo "苹果Shadowrocket小火箭单节点分享："
 echo "$sn2_link"
 echo
 sbsnpt(){
@@ -9695,7 +9492,7 @@ clsnpt1(){
 echo "- ${sxname}Snell-V6-$hostname"
 }
 fi
-if grep vmess-xr "$HOME/agsbx/xr.json" >/dev/null 2>&1 || grep vmess-sb "$HOME/agsbx/sb.json" >/dev/null 2>&1; then
+if grep vmess-sb "$HOME/agsbx/sb.json" >/dev/null 2>&1; then
 echo "💣【 Vmess-ws 】节点信息如下："
 port_vm_ws=$(port_get "vm_ws" 2>/dev/null)
 vm_link="vmess://$(echo "{ \"v\": \"2\", \"ps\": \"${sxname}vm-ws-$hostname\", \"add\": \"$domain_addr\", \"port\": \"$port_vm_ws\", \"id\": \"$uuid\", \"aid\": \"0\", \"scy\": \"auto\", \"net\": \"ws\", \"type\": \"none\", \"host\": \"www.bing.com\", \"path\": \"/$uuid-vm\", \"tls\": \"\"}" | base64 -w0)"
@@ -9844,7 +9641,7 @@ echo "$nv1_link" >> "$HOME/agsbx/jhsub.txt"
 echo "$nv2_link" >> "$HOME/agsbx/jhsub.txt"
 echo "$nv3_link" >> "$HOME/agsbx/jhsub.txt"
 echo "$nv4_link" >> "$HOME/agsbx/jhsub.txt"
-echo "V2rayN/Karing/Nekobox单节点分享："
+echo "V2rayN/Karing/Throne单节点分享："
 echo "$nv1_link" 
 echo "$nv2_link"
 echo
@@ -9979,10 +9776,12 @@ sbarpt1(){
 echo "\"${sxname}any-reality-$hostname\","
 }
 fi
-if grep -q 'hy2-sb' "$HOME/agsbx/sb.json" >/dev/null 2>&1 || grep -q 'hy2-xr' "$HOME/agsbx/xr.json" >/dev/null 2>&1; then
+if grep -q 'hy2-sb' "$HOME/agsbx/sb.json" >/dev/null 2>&1; then
 echo "💣【 Hysteria2 】节点信息如下："
-if { [ -f "$HOME/agsbx/sb.json" ] && grep -q 'hy2-sb' "$HOME/agsbx/sb.json" && ! grep -A 14 'hy2-sb' "$HOME/agsbx/sb.json" | grep -q 'agsbx/cert'; } || { [ -f "$HOME/agsbx/xr.json" ] && grep -q 'hy2-xr' "$HOME/agsbx/xr.json" && ! grep -A 20 'hy2-xr' "$HOME/agsbx/xr.json" | grep -q 'agsbx/cert'; }; then
+if ! grep -A 14 'hy2-sb' "$HOME/agsbx/sb.json" | grep -q 'agsbx/cert'; then
 sha=$(cat "$HOME/agsbx/SHA256.txt")
+shamy="&pinSHA256=$sha"
+#ains="&insecure=1&allowInsecure=1"
 fi
 port_hy2=$(port_get "hy2" 2>/dev/null)
 hy2_ports=$(iptables -t nat -nL --line 2>/dev/null | grep -w "$port_hy2" | awk '{print $8}' | sed 's/dpts://; s/dpt://' | tr '\n' ',' | sed 's/,$//')
@@ -10000,7 +9799,7 @@ else
 hyps=
 fi
 #hy2_link="hysteria2://$uuid@$server_ip:$port_hy2?security=tls&alpn=h3&insecure=1&allowInsecure=1$hyps&sni=www.bing.com#${sxname}hy2-$hostname"
-hy2_link="hysteria2://$uuid@$add:$port_hy2?security=tls&alpn=h3&insecure=0&allowInsecure=0$hyps&sni=$sni&pinSHA256=$sha#${sxname}hy2-$hostname"
+hy2_link="hysteria2://$uuid@$add:$port_hy2?security=tls&alpn=h3$ains$hyps&sni=$sni$shamy#${sxname}hy2-$hostname"
 echo "$hy2_link" >> "$HOME/agsbx/jhsub.txt"
 echo "$hy2_link"
 echo
@@ -10104,7 +9903,7 @@ cltupt1(){
 echo "- ${sxname}tuic5-$hostname"
 }
 fi
-if grep socks5-xr "$HOME/agsbx/xr.json" >/dev/null 2>&1 || grep socks5-sb "$HOME/agsbx/sb.json" >/dev/null 2>&1; then
+if grep socks5-sb "$HOME/agsbx/sb.json" >/dev/null 2>&1; then
 echo "💣【 Socks5 】客户端信息如下："
 port_so=$(port_get "so" 2>/dev/null)
 echo "请配合其他应用内置代理使用，勿做节点直接使用"

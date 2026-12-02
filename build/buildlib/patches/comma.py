@@ -36,29 +36,25 @@ def apply(t, ctx):
     t = replace(t, 'else\n[ -n "$vlp" ] || vlp=vlptargo\nfi\n' + vlpt_more_xray + '}\n\ninstallsb(){',
                 'else\n[ -n "$vlp" ] || vlp=vlptargo\nfi\n' + vlpt_more_xray + proto_more_xray + '}\n\ninstallsb(){', "proto-more-xray-block", 1)
     proto_more_sb = read("modules/proto-more-sb.sh")
-    # installsb ends with the snpt block; insert after it, before the
-    # closing brace of installsb (the snpt else branch + fi + blank
-    # line + closing brace, followed by xrsbhy2).
-    t = replace(t, 'else\nsnp=snptargo\nfi\n}\n\nxrsbhy2(){',
-                'else\nsnp=snptargo\nfi\n' + proto_more_sb + '}\n\nxrsbhy2(){', "proto-more-sb-block", 1)
-    # Auto loops: insert each into its xrsb* function, after the first
-    # instance, before the function's closing else/fi. The anchor is
-    # the else branch that sets the recovery dummy for that protocol.
+    # 2025152 merged the hy2/vm/so blocks into installsb (Sing-box-only
+    # upstream). installsb order is now ... snpt, hyp, vmp, sop, then
+    # the closing brace and xrsbout. Insert each more-instance loop
+    # right after its first-instance block, anchored on that block's
+    # else branch plus the following block's opening line.
+    t = replace(t, 'else\nsnp=snptargo\nfi\nif [ -n "$hyp" ]; then',
+                'else\nsnp=snptargo\nfi\n' + proto_more_sb + 'if [ -n "$hyp" ]; then', "proto-more-sb-block", 1)
     proto_more_hy = read("modules/proto-more-hy.sh")
-    t = replace(t, 'else\nhyp=hyptargo\nfi\n}',
-                'else\nhyp=hyptargo\nfi\n' + proto_more_hy + '}', "proto-more-hy-block", 1)
+    t = replace(t, 'else\nhyp=hyptargo\nfi\nif [ -n "$vmp" ]; then',
+                'else\nhyp=hyptargo\nfi\n' + proto_more_hy + 'if [ -n "$vmp" ]; then', "proto-more-hy-block", 1)
     proto_more_vm = read("modules/proto-more-vm.sh")
-    # xrsbvm's else branch is the first "else\nvmp=vmptargo" in the file
-    # after xrsbvm definition; use the function-end pattern with the
-    # following xrsbvmtls comment to anchor it uniquely.
-    t = replace(t, 'else\nvmp=vmptargo\nfi\n}\n\n# Vmess-ws-tls',
-                'else\nvmp=vmptargo\nfi\n' + proto_more_vm + '}\n\n# Vmess-ws-tls', "proto-more-vm-block", 1)
+    t = replace(t, 'else\nvmp=vmptargo\nfi\nif [ -n "$sop" ]; then',
+                'else\nvmp=vmptargo\nfi\n' + proto_more_vm + 'if [ -n "$sop" ]; then', "proto-more-vm-block", 1)
     proto_more_vmtls = read("modules/proto-more-vmtls.sh")
     t = replace(t, 'else\nvmt=vmtlsargo\nfi\n}',
                 'else\nvmt=vmtlsargo\nfi\n' + proto_more_vmtls + '}', "proto-more-vmtls-block", 1)
     proto_more_so = read("modules/proto-more-so.sh")
-    t = replace(t, 'else\nsop=soptargo\nfi\n}',
-                'else\nsop=soptargo\nfi\n' + proto_more_so + '}', "proto-more-so-block", 1)
+    t = replace(t, 'else\nsop=soptargo\nfi\n}\n\nxrsbout(){',
+                'else\nsop=soptargo\nfi\n' + proto_more_so + '}\n\nxrsbout(){', "proto-more-so-block", 1)
     # Display loops + subscription lists.
     proto_more_display = read("modules/proto-more-display.sh")
     t = replace(t, 'clvlpt_more_1(){\nfor _vlpt_more_i in $(vlpt_more_idx_list); do\necho "- ${sxname}vless-reality-vision-$_vlpt_more_i-$hostname"\ndone\n}\n',
