@@ -23,8 +23,9 @@ argosbx 一键无交互小钢炮脚本💣  项目地址：github.com/qytang2014
   agsbx audit                          安全审计（SSH/防火墙/证书/暴露面）
 
 备份恢复：
-  agsbx backup [file]                  本地明文备份
+  agsbx backup [file]                  本地加密备份（默认加密；.tar.gz/.tgz 结尾则明文）
   agsbx backup --encrypt [file]        本地加密备份（口令交互或 BACKUP_PASSPHRASE）
+  agsbx backup --plain [file]          本地明文备份
   agsbx backup --webdav [远端路径]     加密上传 WebDAV（自动建子目录）
   agsbx backup --webdav-init           配置 WebDAV（URL/用户/密码）
   agsbx backup --webdav-ls [路径]      列出 WebDAV 上的备份

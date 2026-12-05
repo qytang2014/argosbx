@@ -2951,8 +2951,9 @@ argosbx 一键无交互小钢炮脚本💣  项目地址：github.com/qytang2014
   agsbx audit                          安全审计（SSH/防火墙/证书/暴露面）
 
 备份恢复：
-  agsbx backup [file]                  本地明文备份
+  agsbx backup [file]                  本地加密备份（默认加密；.tar.gz/.tgz 结尾则明文）
   agsbx backup --encrypt [file]        本地加密备份（口令交互或 BACKUP_PASSPHRASE）
+  agsbx backup --plain [file]          本地明文备份
   agsbx backup --webdav [远端路径]     加密上传 WebDAV（自动建子目录）
   agsbx backup --webdav-init           配置 WebDAV（URL/用户/密码）
   agsbx backup --webdav-ls [路径]      列出 WebDAV 上的备份
@@ -3284,8 +3285,9 @@ command -v register_hook >/dev/null 2>&1 && {
 # 恢复时 uuid/Reality 密钥对/证书全部重新生成，避免多机共用密钥。
 #
 # 子命令（$1 之后的参数）：
-#   backup [file]                  本地明文备份 (.tar.gz, 600)
-#   backup --encrypt [file]        本地加密备份 (.enc)
+#   backup [file]                  本地加密备份 (.enc, 默认加密；文件名以 .tar.gz/.tgz 结尾则明文)
+#   backup --encrypt [file]        本地加密备份 (.enc，同默认)
+#   backup --plain [file]          本地明文备份 (.tar.gz, 600)
 #   backup --webdav [remote-path]  加密后上传 WebDAV（加密强制）
 #   backup --webdav-init           交互配置 WebDAV（URL/用户/密码）
 #   backup --webdav-ls [path]      列出 WebDAV 上的备份
@@ -3321,27 +3323,33 @@ backup_read_passphrase(){
 }
 
 # backup_encrypt <in> <out>: OpenSSL AES-256-CBC + PBKDF2 加密
+# 口令经环境变量传递（-pass env:），不出现在进程参数中。
 backup_encrypt(){
   local infile="$1" outfile="$2"
   command -v openssl >/dev/null 2>&1 || { echo "未找到 openssl，无法加密"; return 1; }
   [ -n "${BACKUP_PASSPHRASE_RESULT:-}" ] || { echo "未设置口令"; return 1; }
-  openssl enc -aes-256-cbc -salt -pbkdf2 \
+  BACKUP_PASSPHRASE_RESULT="$BACKUP_PASSPHRASE_RESULT" openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 \
     -in "$infile" -out "$outfile" \
-    -pass pass:"$BACKUP_PASSPHRASE_RESULT" 2>/dev/null || {
+    -pass env:BACKUP_PASSPHRASE_RESULT 2>/dev/null || {
     echo "加密失败"; return 1
   }
   chmod 600 "$outfile" 2>/dev/null || true
   return 0
 }
 
-# backup_decrypt <in> <out>: 解密
+# backup_decrypt <in> <out>: 解密（先试新迭代数，失败回退旧默认迭代，兼容旧备份）
 backup_decrypt(){
   local infile="$1" outfile="$2"
   command -v openssl >/dev/null 2>&1 || { echo "未找到 openssl，无法解密"; return 1; }
   [ -n "${BACKUP_PASSPHRASE_RESULT:-}" ] || { echo "未设置口令"; return 1; }
-  openssl enc -d -aes-256-cbc -pbkdf2 \
+  if BACKUP_PASSPHRASE_RESULT="$BACKUP_PASSPHRASE_RESULT" openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
     -in "$infile" -out "$outfile" \
-    -pass pass:"$BACKUP_PASSPHRASE_RESULT" 2>/dev/null || {
+    -pass env:BACKUP_PASSPHRASE_RESULT 2>/dev/null; then
+    return 0
+  fi
+  BACKUP_PASSPHRASE_RESULT="$BACKUP_PASSPHRASE_RESULT" openssl enc -d -aes-256-cbc -pbkdf2 \
+    -in "$infile" -out "$outfile" \
+    -pass env:BACKUP_PASSPHRASE_RESULT 2>/dev/null || {
     echo "解密失败（口令错误或文件损坏）"; return 1
   }
   return 0
@@ -3540,7 +3548,7 @@ agsbx_backup(){
       ;;
     --encrypt)
       outfile="$arg2"
-      [ -n "$outfile" ] || outfile="$HOME/argosbx-backup-$(date +%Y%m%d-%H%M%S 2>/dev/null || echo notime).enc"
+      [ -n "$outfile" ] || outfile="$HOME/agsbx-backup-$(date +%Y%m%d-%H%M%S 2>/dev/null || echo notime).enc"
       backup_read_passphrase backup || return 1
       local tmptar2=$(mktemp) || return 1
       backup_create_tar "$tmptar2" || { rm -f "$tmptar2"; return 1; }
@@ -3551,10 +3559,21 @@ agsbx_backup(){
       rm -f "$tmptar2"
       return 0
       ;;
-    --help|-h|"")
+    --plain)
+      # 明文备份（显式选择）：含 egress 密码等敏感变量，慎用
+      outfile="$arg2"
+      [ -n "$outfile" ] || outfile="$HOME/agsbx-backup-$(date +%Y%m%d-%H%M%S 2>/dev/null || echo notime).tar.gz"
+      if backup_create_tar "$outfile"; then
+        echo "明文备份已生成：$outfile"
+        echo "注意：uuid/密钥/证书不在备份中；含 egress 密码，请妥善保管"
+      fi
+      return 0
+      ;;
+    --help|-h)
       echo "用法："
-      echo "  agsbx backup [file]              本地明文备份"
-      echo "  agsbx backup --encrypt [file]    本地加密备份"
+      echo "  agsbx backup [file]              本地加密备份（默认加密；.tar.gz/.tgz 结尾则明文）"
+      echo "  agsbx backup --encrypt [file]    本地加密备份（同默认）"
+      echo "  agsbx backup --plain [file]      本地明文备份"
       echo "  agsbx backup --webdav [远端路径]  加密上传 WebDAV（自动建子目录）"
       echo "  agsbx backup --webdav-init       配置 WebDAV"
       echo "  agsbx backup --webdav-ls [路径]  列出 WebDAV 备份"
@@ -3562,13 +3581,27 @@ agsbx_backup(){
       return 0
       ;;
     *)
-      # 本地明文备份，arg1 为输出文件名
+      # 默认加密备份，arg1 为输出文件名；以 .tar.gz/.tgz 结尾视为显式明文
       outfile="$arg1"
-      [ -n "$outfile" ] || outfile="$HOME/agsbx-backup-$(date +%Y%m%d-%H%M%S 2>/dev/null || echo notime).tar.gz"
-      if backup_create_tar "$outfile"; then
-        echo "备份已生成：$outfile"
-        echo "注意：uuid/密钥/证书不在备份中；含 egress 密码，请妥善保管"
+      case "$outfile" in
+        *.tar.gz|*.tgz)
+          if backup_create_tar "$outfile"; then
+            echo "明文备份已生成：$outfile"
+            echo "注意：uuid/密钥/证书不在备份中；含 egress 密码，请妥善保管"
+          fi
+          return 0
+          ;;
+      esac
+      [ -n "$outfile" ] || outfile="$HOME/agsbx-backup-$(date +%Y%m%d-%H%M%S 2>/dev/null || echo notime).enc"
+      case "$outfile" in *.enc) ;; *) outfile="$outfile.enc";; esac
+      backup_read_passphrase backup || return 1
+      local tmptar3=$(mktemp) || return 1
+      backup_create_tar "$tmptar3" || { rm -f "$tmptar3"; return 1; }
+      if backup_encrypt "$tmptar3" "$outfile"; then
+        echo "加密备份已生成：$outfile"
+        echo "请保存好备份口令，丢口令=备份作废"
       fi
+      rm -f "$tmptar3"
       return 0
       ;;
   esac
@@ -3602,15 +3635,19 @@ agsbx_restore(){
     tarfile="$target"
   fi
 
-  # 按扩展名判断是否加密
+  # 判断是否加密：.enc 扩展名，或 OpenSSL Salted__ 魔数（改名后仍可识别）
   local plaintar="$tmpdir/backup.tar.gz" isenc=0
   case "$tarfile" in
     *.enc) isenc=1;;
   esac
+  if [ "$isenc" != "1" ] && [ "$(head -c 8 "$tarfile" 2>/dev/null)" = "Salted__" ]; then
+    isenc=1
+  fi
   if [ "$isenc" = "1" ]; then
     backup_read_passphrase restore || { rm -rf "$tmpdir"; return 1; }
     backup_decrypt "$tarfile" "$plaintar" || { rm -rf "$tmpdir"; return 1; }
   else
+    echo "注意：这是明文备份，建议今后使用加密备份"
     plaintar="$tarfile"
   fi
 

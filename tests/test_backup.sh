@@ -92,6 +92,32 @@ if (agsbx_restore "$TESTHOME/nonexistent.tar.gz" --yes 2>/dev/null); then
 fi
 echo "restore validation OK"
 
+# --- 5b. default encrypts; --plain/.tar.gz plaintext; legacy decrypt; renamed .enc restore ---
+export BACKUP_PASSPHRASE="test-pass-123"
+# legacy backup (old default PBKDF2 iterations) must still decrypt
+LEGACY="$TESTHOME/legacy.enc"
+BACKUP_PASSPHRASE_RESULT="test-pass-123" openssl enc -aes-256-cbc -salt -pbkdf2 \
+  -in "$OUT" -out "$LEGACY" -pass env:BACKUP_PASSPHRASE_RESULT 2>/dev/null || fail "legacy encrypt failed"
+backup_read_passphrase backup || fail "read passphrase failed (legacy)"
+backup_decrypt "$LEGACY" "$TESTHOME/legacy-dec.tar.gz" || fail "legacy decrypt failed"
+cmp "$OUT" "$TESTHOME/legacy-dec.tar.gz" || fail "legacy decrypt mismatch"
+# default backup (no args) produces an encrypted .enc
+agsbx_backup >/dev/null || fail "default backup failed"
+DEFENC=$(ls "$HOME"/agsbx-backup-*.enc 2>/dev/null | head -1)
+[ -n "$DEFENC" ] || fail "default backup did not create .enc"
+backup_decrypt "$DEFENC" "$TESTHOME/def-dec.tar.gz" || fail "default backup decrypt failed"
+tar -tzf "$TESTHOME/def-dec.tar.gz" | grep -q "^vars.env$" || fail "default backup missing vars.env"
+# --plain and positional .tar.gz stay plaintext
+agsbx_backup --plain "$TESTHOME/plain.tar.gz" >/dev/null || fail "--plain backup failed"
+tar -tzf "$TESTHOME/plain.tar.gz" | grep -q "^vars.env$" || fail "--plain backup not a tarball"
+agsbx_backup "$TESTHOME/pos.tar.gz" >/dev/null || fail "positional .tar.gz backup failed"
+tar -tzf "$TESTHOME/pos.tar.gz" | grep -q "^vars.env$" || fail "positional .tar.gz not plaintext"
+# renamed encrypted backup (no .enc extension) restores via Salted__ magic
+cp "$DEFENC" "$TESTHOME/renamed.bin"
+( agsbx_restore "$TESTHOME/renamed.bin" --yes >/dev/null 2>&1; [ "$AGSBX_RESTORE_READY" = "1" ] ) \
+  || fail "renamed enc restore failed"
+echo "default-encrypt/plain/legacy/renamed-restore OK"
+
 # --- 6. backup without vars.env fails ---
 rm -f "$HOME/agsbx/vars.env"
 if backup_create_tar "$TESTHOME/should-fail.tar.gz" 2>/dev/null; then
