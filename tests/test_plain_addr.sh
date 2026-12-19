@@ -14,10 +14,10 @@ done
 grep -Fq '      "tag": "${sxname}Shadowsocks-2022-$hostname",' argosbx.sh || FAIL=1
 grep -A1 'Shadowsocks-2022-$hostname' argosbx.sh | grep -Fq '"server": "$domain_addr"' || { echo "FAIL: ss sb config"; FAIL=1; }
 grep -Fq '  server: $domain_addr' argosbx.sh || { echo "FAIL: ss/vm clash config"; FAIL=1; }
-# TLS still via $add, CDN still via cdnip1/shopify
+# TLS still via $add, CDN still via cdnip1/cloudflare-ech.com
 grep -Fq 'vl_xc2_link="vless://$uuid@$add:$port_xc' argosbx.sh || { echo "FAIL: TLS link changed"; FAIL=1; }
 grep -Fq 'vl_vx_cdn_link="vless://$uuid@$cdnip1:$port_vx' argosbx.sh || { echo "FAIL: CDN link changed"; FAIL=1; }
-grep -Fq '\"add\": \"www.shopify.com\"' argosbx.sh || { echo "FAIL: vm CDN link changed"; FAIL=1; }
+grep -Fq '\"add\": \"cloudflare-ech.com\"' argosbx.sh || { echo "FAIL: vm CDN link changed"; FAIL=1; }
 # No live (uncommented) link still uses $server_ip as address
 if grep -v '^#' argosbx.sh | grep -Eq '_link=.*\$server_ip'; then echo "FAIL: live link still uses server_ip"; FAIL=1; fi
 # Isolation: domain_addr fallback

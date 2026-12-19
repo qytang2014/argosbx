@@ -21,13 +21,13 @@ def build_container():
                 'echo "Argosbx脚本项目地址：https://github.com/qytang2014/argosbx"', "container-project-link", 1)
     # --- container default CDN addresses: upstream uses the author's
     # yg*.ygkkk.dpdns.org domains; ours use the same default CDN
-    # domain as the main script (icook.tw). WARP detection domain
-    # (ygkkk-warp.renky.eu.org) is left untouched. ---
-    c = replace(c, 'yg$(cfip).ygkkk.dpdns.org', 'icook.tw', "container-dpdns-cfip", 5)
+    # domain as the main script (cloudflare-ech.com). WARP detection
+    # domain (ygkkk-warp.renky.eu.org) is left untouched. ---
+    c = replace(c, 'yg$(cfip).ygkkk.dpdns.org', 'cloudflare-ech.com', "container-dpdns-cfip", 5)
     for _i in range(1, 12):
-        c = replace(c, f'yg{_i}.ygkkk.dpdns.org', 'icook.tw', f'container-dpdns-yg{_i}', 1)
+        c = replace(c, f'yg{_i}.ygkkk.dpdns.org', 'cloudflare-ech.com', f'container-dpdns-yg{_i}', 1)
     c = replace(c, '注：默认地址 yg数字.ygkkk.dpdns.org 可自行更换优选IP域名，如是回源端口需手动修改443或者80系端口',
-                '注：默认地址 icook.tw 可自行更换优选IP域名，如是回源端口需手动修改443或者80系端口', "container-dpdns-note", 3)
+                '注：默认地址 cloudflare-ech.com 可自行更换优选IP域名，如是回源端口需手动修改443或者80系端口', "container-dpdns-note", 3)
     c = replace(c, "export name=${name}", "export name=${name}\nexport ym=${ym}\nexport vlpt_kernel=${vlpt_kernel}", "container-ym-export", 1)
     # --- vmess-ws-tls (container): export, inbound, call, display link ---
     c = replace(c, "export vmpt=${vmpt}", "export vmpt=${vmpt}\nexport vmtls=${vmtls}", "container-vmtls-export", 1)
