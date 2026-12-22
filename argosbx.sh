@@ -2032,7 +2032,8 @@ _proxy_get_port(){
   esac
   [ -x "$bin" ] || return 1
   _vlpt_proxy_supports "$bin" "get-port" || return 1
-  p=$(_vlpt_run_timeout "${AGSBX_UNINSTALL_TIMEOUT:-15}" "$bin" get-port 2>/dev/null | tr -d '[:space:]' || true)
+  # Run from / to avoid inheriting a 0700 caller cwd (e.g. /root) into su caddy during caddy validate.
+  p=$(cd / && _vlpt_run_timeout "${AGSBX_UNINSTALL_TIMEOUT:-15}" "$bin" get-port 2>/dev/null | tr -d '[:space:]' || true)
   case "$p" in
     443|''|*[!0-9]*) return 1 ;;
     *) printf '%s' "$p"; return 0 ;;
@@ -2049,7 +2050,8 @@ _proxy_reload(){
   esac
   [ -x "$bin" ] || return 0
   _vlpt_proxy_supports "$bin" "reload" || return 0
-  _vlpt_run_timeout "${AGSBX_UNINSTALL_TIMEOUT:-20}" "$bin" reload >/dev/null 2>&1 || true
+  # Run from / to avoid inheriting a 0700 caller cwd (e.g. /root) into su caddy during caddy validate.
+  (cd / && _vlpt_run_timeout "${AGSBX_UNINSTALL_TIMEOUT:-20}" "$bin" reload >/dev/null 2>&1) || true
 }
 
 web_port_find_available(){
@@ -2229,14 +2231,16 @@ web_server_migrate_to_port(){
   # 失败时不再静默继续：Reality 入站已移到内网端口，路由器没生效则 443 无人监听，
   # 代理+订阅同时断，必须停装。
   local _rc=0 _t="${AGSBX_UNINSTALL_TIMEOUT:-20}"
+  # Run proxy scripts from / so privilege drops (e.g. su caddy during caddy validate)
+  # do not inherit a 0700 caller cwd like /root and fail with coraza_waf "stat .: permission denied".
   if [ -x "$caddy_bin" ] && { [ -z "$engine" ] || [ "$engine" = "caddy" ]; }; then
     if ! _vlpt_proxy_supports "$caddy_bin" "set-port"; then
       echo "警告: 本地 caddy_proxy.sh 版本过旧且不支持 set-port，跳过执行以避免阻塞" >&2
       _rc=1
     elif [ -n "$sni_dom" ] && [ -n "$sni_tgt" ] && [ "$target_port" != "443" ]; then
-      _vlpt_run_timeout "$_t" "$caddy_bin" set-port "$target_port" --sni "$sni_dom" --sni-target "$sni_tgt" || { echo "警告: caddy_proxy.sh set-port 失败"; _rc=1; }
+      (cd / && _vlpt_run_timeout "$_t" "$caddy_bin" set-port "$target_port" --sni "$sni_dom" --sni-target "$sni_tgt") || { echo "警告: caddy_proxy.sh set-port 失败"; _rc=1; }
     else
-      _vlpt_run_timeout "$_t" "$caddy_bin" set-port "$target_port" || { echo "警告: caddy_proxy.sh set-port 失败"; _rc=1; }
+      (cd / && _vlpt_run_timeout "$_t" "$caddy_bin" set-port "$target_port") || { echo "警告: caddy_proxy.sh set-port 失败"; _rc=1; }
     fi
   fi
 
@@ -2245,9 +2249,9 @@ web_server_migrate_to_port(){
       echo "警告: 本地 nginx_proxy.sh 版本过旧且不支持 set-port，跳过执行以避免阻塞" >&2
       _rc=1
     elif [ -n "$sni_dom" ] && [ -n "$sni_tgt" ] && [ "$target_port" != "443" ]; then
-      _vlpt_run_timeout "$_t" "$nginx_bin" set-port "$target_port" --sni "$sni_dom" --sni-target "$sni_tgt" || { echo "警告: nginx_proxy.sh set-port 失败"; _rc=1; }
+      (cd / && _vlpt_run_timeout "$_t" "$nginx_bin" set-port "$target_port" --sni "$sni_dom" --sni-target "$sni_tgt") || { echo "警告: nginx_proxy.sh set-port 失败"; _rc=1; }
     else
-      _vlpt_run_timeout "$_t" "$nginx_bin" set-port "$target_port" || { echo "警告: nginx_proxy.sh set-port 失败"; _rc=1; }
+      (cd / && _vlpt_run_timeout "$_t" "$nginx_bin" set-port "$target_port") || { echo "警告: nginx_proxy.sh set-port 失败"; _rc=1; }
     fi
   fi
 
@@ -2523,7 +2527,8 @@ ensure_web_server(){
 
   local force_flag=""
   force_flag=$(check_and_prompt_force_email "$nginx_proxy_bin" "$caddy_email")
-  if ! "$nginx_proxy_bin" init ${caddy_email:+--email "$caddy_email"} $force_flag; then
+  # Run nginx_proxy.sh from / to match caddy_proxy.sh and avoid inheriting a 0700 caller cwd (e.g. /root).
+  if ! (cd / && "$nginx_proxy_bin" init ${caddy_email:+--email "$caddy_email"} $force_flag); then
     echo "错误：nginx_proxy.sh init 执行失败。" >&2
     return 1
   fi
@@ -2559,11 +2564,11 @@ ensure_web_server(){
 
   local site_rc=0
   if [ "$site_mode" = "proxy" ]; then
-    "$nginx_proxy_bin" site --domain "$ym_c" --proxy "$site_target" ${caddy_email:+--email "$caddy_email"} $force_flag $dns_arg --force || site_rc=$?
+    (cd / && "$nginx_proxy_bin" site --domain "$ym_c" --proxy "$site_target" ${caddy_email:+--email "$caddy_email"} $force_flag $dns_arg --force) || site_rc=$?
   elif [ "$site_mode" = "root" ]; then
-    "$nginx_proxy_bin" site --domain "$ym_c" --root "$site_target" ${caddy_email:+--email "$caddy_email"} $force_flag $dns_arg --force || site_rc=$?
+    (cd / && "$nginx_proxy_bin" site --domain "$ym_c" --root "$site_target" ${caddy_email:+--email "$caddy_email"} $force_flag $dns_arg --force) || site_rc=$?
   else
-    "$nginx_proxy_bin" site --domain "$ym_c" --no-default ${caddy_email:+--email "$caddy_email"} $force_flag $dns_arg --force || site_rc=$?
+    (cd / && "$nginx_proxy_bin" site --domain "$ym_c" --no-default ${caddy_email:+--email "$caddy_email"} $force_flag $dns_arg --force) || site_rc=$?
   fi
   if [ "$site_rc" != "0" ]; then
     echo "错误：nginx_proxy.sh site 配置域名 ${ym_c} 失败。" >&2
@@ -4009,7 +4014,8 @@ subhttps_merge_system_caddy(){
   fi
 
   local websbx="$HOME/websbx"
-  if ! "$proxy_bin" site --domain "$ym_c" --subpath "/$token*=${websbx}:nostrip:static" --append; then
+  # Run proxy script from / so su caddy inside caddy_validate never inherits a 0700 caller cwd (e.g. /root).
+  if ! (cd / && "$proxy_bin" site --domain "$ym_c" --subpath "/$token*=${websbx}:nostrip:static" --append); then
     echo "合并失败：${script_name} 挂载订阅子路由失败"
     return 1
   fi
@@ -4019,7 +4025,7 @@ subhttps_merge_system_caddy(){
     return 0
   fi
   echo "合并失败：订阅地址验证未通过（非 200），正在通过 ${script_name} 回滚订阅路由"
-  "$proxy_bin" site --domain "$ym_c" --subpath "/$token*" --remove >/dev/null 2>&1 || true
+  (cd / && "$proxy_bin" site --domain "$ym_c" --subpath "/$token*" --remove >/dev/null 2>&1) || true
   return 1
 }
 _subhttps_run_timeout(){
@@ -4065,7 +4071,7 @@ subhttps_unmerge_system_caddy(){
   fi
   if [ -x "$proxy_bin" ]; then
     if _subhttps_proxy_supports "$proxy_bin" "site-remove"; then
-      _subhttps_run_timeout "${AGSBX_UNINSTALL_TIMEOUT:-20}" "$proxy_bin" site --domain "$ym_c" --subpath "/$token*" --remove >/dev/null 2>&1 || true
+      (cd / && _subhttps_run_timeout "${AGSBX_UNINSTALL_TIMEOUT:-20}" "$proxy_bin" site --domain "$ym_c" --subpath "/$token*" --remove >/dev/null 2>&1) || true
     else
       echo "警告: 本地 ${script_name} 不支持 --remove，跳过订阅子路由清理以避免阻塞" >&2
     fi
@@ -5053,7 +5059,8 @@ cert_setup_caddy_proxy(){
 
   local force_flag=""
   force_flag=$(check_and_prompt_force_email "$caddy_proxy_bin" "$email")
-  if ! "$caddy_proxy_bin" init ${email:+--email "$email"} $force_flag; then
+  # Run caddy_proxy.sh from / so su caddy inside caddy_validate never inherits a 0700 caller cwd (e.g. /root).
+  if ! (cd / && "$caddy_proxy_bin" init ${email:+--email "$email"} $force_flag); then
     echo "错误：caddy_proxy.sh init 执行失败。" >&2
     return 1
   fi
@@ -5093,11 +5100,11 @@ cert_setup_caddy_proxy(){
 
   local site_rc=0
   if [ "$site_mode" = "proxy" ]; then
-    "$caddy_proxy_bin" site --domain "$ym" --proxy "$site_target" ${email:+--email "$email"} $force_flag $dns_arg --force || site_rc=$?
+    (cd / && "$caddy_proxy_bin" site --domain "$ym" --proxy "$site_target" ${email:+--email "$email"} $force_flag $dns_arg --force) || site_rc=$?
   elif [ "$site_mode" = "root" ]; then
-    "$caddy_proxy_bin" site --domain "$ym" --root "$site_target" ${email:+--email "$email"} $force_flag $dns_arg --force || site_rc=$?
+    (cd / && "$caddy_proxy_bin" site --domain "$ym" --root "$site_target" ${email:+--email "$email"} $force_flag $dns_arg --force) || site_rc=$?
   else
-    "$caddy_proxy_bin" site --domain "$ym" --no-default ${email:+--email "$email"} $force_flag $dns_arg --force || site_rc=$?
+    (cd / && "$caddy_proxy_bin" site --domain "$ym" --no-default ${email:+--email "$email"} $force_flag $dns_arg --force) || site_rc=$?
   fi
   if [ "$site_rc" != "0" ]; then
     echo "错误：caddy_proxy.sh site 配置域名 ${ym} 失败。" >&2

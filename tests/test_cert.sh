@@ -59,10 +59,16 @@ cert_setup_caddy_proxy "test.example.com" "http" "" "$1/www" "" "" 2>/dev/null &
 # Install mock caddy_proxy.sh
 cat > "$1/.local/bin/caddy_proxy.sh" << 'PROXY'
 #!/bin/bash
+echo "PWD=$(pwd)" >> "$HOME/proxy_cwd.log"
 echo "$@" >> "$HOME/proxy_calls.log"
 exit 0
 PROXY
 chmod +x "$1/.local/bin/caddy_proxy.sh"
+
+mkdir -p "$1/restricted_cwd"
+chmod 700 "$1/restricted_cwd"
+cd "$1/restricted_cwd"
+: > "$1/proxy_cwd.log"
 
 # Test 2: ym != reym (or reym empty) -> --no-default, NO blog deployed
 : > "$1/proxy_calls.log"
@@ -89,6 +95,11 @@ grep -q "site --domain test.example.com --proxy 127.0.0.1:8080 --force" "$1/prox
 : > "$1/proxy_calls.log"
 ym="test.example.com" reym="test.example.com" vlp="yes" cert_setup_caddy_proxy "test.example.com" "http" "" "$1/www-static" "" "/srv/my-app" || { echo "FAIL: custom static root mode should return 0"; exit 1; }
 grep -q "site --domain test.example.com --root /srv/my-app --force" "$1/proxy_calls.log" || { echo "FAIL: expected --root /srv/my-app call, got: $(cat "$1/proxy_calls.log")"; exit 1; }
+
+[ "$(pwd)" = "$1/restricted_cwd" ] || { echo "FAIL: caller cwd changed to $(pwd)"; exit 1; }
+bad_cwd=$(grep -v '^PWD=/$' "$1/proxy_cwd.log" || true)
+[ -z "$bad_cwd" ] || { echo "FAIL: caddy_proxy.sh invoked from non-/ cwd: $bad_cwd"; exit 1; }
+[ "$(wc -l < "$1/proxy_cwd.log" | tr -d ' ')" -ge 8 ] || { echo "FAIL: expected >=8 caddy_proxy.sh cwd records"; exit 1; }
 
 echo "cert_setup_caddy_proxy OK"
 RUN

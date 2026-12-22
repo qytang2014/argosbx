@@ -33,7 +33,8 @@ ensure_web_server(){
 
   local force_flag=""
   force_flag=$(check_and_prompt_force_email "$nginx_proxy_bin" "$caddy_email")
-  if ! "$nginx_proxy_bin" init ${caddy_email:+--email "$caddy_email"} $force_flag; then
+  # Run nginx_proxy.sh from / to match caddy_proxy.sh and avoid inheriting a 0700 caller cwd (e.g. /root).
+  if ! (cd / && "$nginx_proxy_bin" init ${caddy_email:+--email "$caddy_email"} $force_flag); then
     echo "错误：nginx_proxy.sh init 执行失败。" >&2
     return 1
   fi
@@ -69,11 +70,11 @@ ensure_web_server(){
 
   local site_rc=0
   if [ "$site_mode" = "proxy" ]; then
-    "$nginx_proxy_bin" site --domain "$ym_c" --proxy "$site_target" ${caddy_email:+--email "$caddy_email"} $force_flag $dns_arg --force || site_rc=$?
+    (cd / && "$nginx_proxy_bin" site --domain "$ym_c" --proxy "$site_target" ${caddy_email:+--email "$caddy_email"} $force_flag $dns_arg --force) || site_rc=$?
   elif [ "$site_mode" = "root" ]; then
-    "$nginx_proxy_bin" site --domain "$ym_c" --root "$site_target" ${caddy_email:+--email "$caddy_email"} $force_flag $dns_arg --force || site_rc=$?
+    (cd / && "$nginx_proxy_bin" site --domain "$ym_c" --root "$site_target" ${caddy_email:+--email "$caddy_email"} $force_flag $dns_arg --force) || site_rc=$?
   else
-    "$nginx_proxy_bin" site --domain "$ym_c" --no-default ${caddy_email:+--email "$caddy_email"} $force_flag $dns_arg --force || site_rc=$?
+    (cd / && "$nginx_proxy_bin" site --domain "$ym_c" --no-default ${caddy_email:+--email "$caddy_email"} $force_flag $dns_arg --force) || site_rc=$?
   fi
   if [ "$site_rc" != "0" ]; then
     echo "错误：nginx_proxy.sh site 配置域名 ${ym_c} 失败。" >&2

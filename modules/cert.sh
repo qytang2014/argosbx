@@ -47,7 +47,8 @@ cert_setup_caddy_proxy(){
 
   local force_flag=""
   force_flag=$(check_and_prompt_force_email "$caddy_proxy_bin" "$email")
-  if ! "$caddy_proxy_bin" init ${email:+--email "$email"} $force_flag; then
+  # Run caddy_proxy.sh from / so su caddy inside caddy_validate never inherits a 0700 caller cwd (e.g. /root).
+  if ! (cd / && "$caddy_proxy_bin" init ${email:+--email "$email"} $force_flag); then
     echo "错误：caddy_proxy.sh init 执行失败。" >&2
     return 1
   fi
@@ -87,11 +88,11 @@ cert_setup_caddy_proxy(){
 
   local site_rc=0
   if [ "$site_mode" = "proxy" ]; then
-    "$caddy_proxy_bin" site --domain "$ym" --proxy "$site_target" ${email:+--email "$email"} $force_flag $dns_arg --force || site_rc=$?
+    (cd / && "$caddy_proxy_bin" site --domain "$ym" --proxy "$site_target" ${email:+--email "$email"} $force_flag $dns_arg --force) || site_rc=$?
   elif [ "$site_mode" = "root" ]; then
-    "$caddy_proxy_bin" site --domain "$ym" --root "$site_target" ${email:+--email "$email"} $force_flag $dns_arg --force || site_rc=$?
+    (cd / && "$caddy_proxy_bin" site --domain "$ym" --root "$site_target" ${email:+--email "$email"} $force_flag $dns_arg --force) || site_rc=$?
   else
-    "$caddy_proxy_bin" site --domain "$ym" --no-default ${email:+--email "$email"} $force_flag $dns_arg --force || site_rc=$?
+    (cd / && "$caddy_proxy_bin" site --domain "$ym" --no-default ${email:+--email "$email"} $force_flag $dns_arg --force) || site_rc=$?
   fi
   if [ "$site_rc" != "0" ]; then
     echo "错误：caddy_proxy.sh site 配置域名 ${ym} 失败。" >&2

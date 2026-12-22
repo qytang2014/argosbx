@@ -216,6 +216,7 @@ ensure_proxy_script() { return 0; }
 # Mock caddy_proxy.sh that appends/removes handle /<token>* in SUBHTTPS_MERGE_SYSFILE
 cat > "$HOME/.local/bin/caddy_proxy.sh" <<'EOF'
 #!/bin/bash
+[ "$(pwd)" = "/" ] || { echo "FAIL: caddy_proxy invoked from non-root cwd $(pwd)" >&2; exit 1; }
 echo "caddy_proxy $@" >> "$TESTHOME/proxy_merge.log"
 if echo "$@" | grep -q -- "--remove"; then
   awk '/handle \/token-123\*/{skip=1; next} skip && /\}/{skip=0; next} !skip{print}' "$SUBHTTPS_MERGE_SYSFILE" > "$SUBHTTPS_MERGE_SYSFILE.tmp" && mv "$SUBHTTPS_MERGE_SYSFILE.tmp" "$SUBHTTPS_MERGE_SYSFILE"
@@ -235,6 +236,7 @@ chmod +x "$HOME/.local/bin/caddy_proxy.sh"
 # Mock nginx_proxy.sh that appends/removes location ^~ /<token>/ in SUBHTTPS_NGINX_CONF_DIR/example.test.conf
 cat > "$HOME/.local/bin/nginx_proxy.sh" <<'EOF'
 #!/bin/bash
+[ "$(pwd)" = "/" ] || { echo "FAIL: nginx_proxy invoked from non-root cwd $(pwd)" >&2; exit 1; }
 echo "nginx_proxy $@" >> "$TESTHOME/proxy_merge.log"
 CONF="$SUBHTTPS_NGINX_CONF_DIR/example.test.conf"
 if echo "$@" | grep -q -- "--remove"; then
@@ -259,6 +261,11 @@ echo "example.test" > "$HOME/agsbx/ym"
 export SUBHTTPS_MEM_KB=524288
 : > "$TESTHOME/proxy_merge.log"
 
+ORIG_PWD="$(pwd)"
+RESTRICTED_CWD="$TESTHOME/restricted_cwd"
+mkdir -p "$RESTRICTED_CWD"
+chmod 700 "$RESTRICTED_CWD"
+cd "$RESTRICTED_CWD"
 subhttps_merge_eligible "example.test" || fail "should be eligible with our own system Caddy"
 sub_https_sync >/dev/null 2>&1 || fail "merge sync failed"
 [ "$(cat "$HOME/agsbx/subhttps.mode")" = "https-merged" ] || fail "mode should be https-merged"
@@ -311,6 +318,8 @@ grep -q "return 404;" "$SUBHTTPS_NGINX_CONF_DIR/example.test.conf" || fail "ngin
 grep -q "nginx_proxy site --domain example.test --subpath /token-123\*=" "$TESTHOME/proxy_merge.log" || fail "should delegate to nginx_proxy.sh"
 sub_https_stop
 grep -q "/token-123" "$SUBHTTPS_NGINX_CONF_DIR/example.test.conf" && fail "nginx del stop should unmerge via nginx_proxy.sh"
+[ "$(pwd)" = "$RESTRICTED_CWD" ] || fail "caller cwd changed after sub_https operations"
+cd "$ORIG_PWD"
 
 # guard: no managed Caddyfile and no Nginx conf -> not eligible, falls back to http-domain + snippets
 echo "caddy" > "$HOME/agsbx/certsrc"

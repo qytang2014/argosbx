@@ -1034,4 +1034,49 @@ EOF
 )
 echo "PASS: Test 26"
 
+echo "=== Test 27: proxy script calls run from / even when caller cwd is 0700 ==="
+(
+  export HOME="$WORK_DIR/home_cwd_iso"
+  restricted_cwd="$WORK_DIR/restricted_cwd"
+  cwd_log="$WORK_DIR/cwd_check.log"
+  mkdir -p "$HOME/agsbx" "$HOME/.local/bin" "$restricted_cwd"
+  chmod 700 "$restricted_cwd"
+  : > "$cwd_log"
+  ensure_proxy_script() { return 0; }
+
+  cat > "$HOME/.local/bin/caddy_proxy.sh" << EOF
+#!/bin/bash
+printf 'caddy:%s:%s\n' "\$1" "\$(pwd)" >> "$cwd_log"
+case "\$1" in
+  get-port) echo "8443" ;;
+  set-port|reload) exit 0 ;;
+esac
+EOF
+  chmod +x "$HOME/.local/bin/caddy_proxy.sh"
+
+  cat > "$HOME/.local/bin/nginx_proxy.sh" << EOF
+#!/bin/bash
+printf 'nginx:%s:%s\n' "\$1" "\$(pwd)" >> "$cwd_log"
+case "\$1" in
+  get-port) echo "8443" ;;
+  set-port|reload) exit 0 ;;
+esac
+EOF
+  chmod +x "$HOME/.local/bin/nginx_proxy.sh"
+
+  cd "$restricted_cwd"
+  p=$(_proxy_get_port "caddy")
+  [ "$p" = "8443" ] || { echo "FAIL: _proxy_get_port returned '$p'"; exit 1; }
+  _proxy_reload "caddy"
+  web_server_migrate_to_port 8443 "example.com" "12345" "caddy"
+  web_server_migrate_to_port 8443 "" "" "nginx"
+  [ "$(pwd)" = "$restricted_cwd" ] || { echo "FAIL: caller cwd changed to $(pwd)"; exit 1; }
+
+  count=$(wc -l < "$cwd_log" | tr -d ' ')
+  [ "$count" -eq 4 ] || { echo "FAIL: expected 4 proxy invocations, got $count: $(cat "$cwd_log")"; exit 1; }
+  bad=$(grep -v ':/$' "$cwd_log" || true)
+  [ -z "$bad" ] || { echo "FAIL: proxy script invoked from non-/ cwd: $bad"; exit 1; }
+)
+echo "PASS: Test 27"
+
 echo "ALL TESTS PASSED!"

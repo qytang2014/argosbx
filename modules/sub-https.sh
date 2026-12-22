@@ -290,7 +290,8 @@ subhttps_merge_system_caddy(){
   fi
 
   local websbx="$HOME/websbx"
-  if ! "$proxy_bin" site --domain "$ym_c" --subpath "/$token*=${websbx}:nostrip:static" --append; then
+  # Run proxy script from / so su caddy inside caddy_validate never inherits a 0700 caller cwd (e.g. /root).
+  if ! (cd / && "$proxy_bin" site --domain "$ym_c" --subpath "/$token*=${websbx}:nostrip:static" --append); then
     echo "合并失败：${script_name} 挂载订阅子路由失败"
     return 1
   fi
@@ -300,7 +301,7 @@ subhttps_merge_system_caddy(){
     return 0
   fi
   echo "合并失败：订阅地址验证未通过（非 200），正在通过 ${script_name} 回滚订阅路由"
-  "$proxy_bin" site --domain "$ym_c" --subpath "/$token*" --remove >/dev/null 2>&1 || true
+  (cd / && "$proxy_bin" site --domain "$ym_c" --subpath "/$token*" --remove >/dev/null 2>&1) || true
   return 1
 }
 _subhttps_run_timeout(){
@@ -346,7 +347,7 @@ subhttps_unmerge_system_caddy(){
   fi
   if [ -x "$proxy_bin" ]; then
     if _subhttps_proxy_supports "$proxy_bin" "site-remove"; then
-      _subhttps_run_timeout "${AGSBX_UNINSTALL_TIMEOUT:-20}" "$proxy_bin" site --domain "$ym_c" --subpath "/$token*" --remove >/dev/null 2>&1 || true
+      (cd / && _subhttps_run_timeout "${AGSBX_UNINSTALL_TIMEOUT:-20}" "$proxy_bin" site --domain "$ym_c" --subpath "/$token*" --remove >/dev/null 2>&1) || true
     else
       echo "警告: 本地 ${script_name} 不支持 --remove，跳过订阅子路由清理以避免阻塞" >&2
     fi

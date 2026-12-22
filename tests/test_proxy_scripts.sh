@@ -137,6 +137,9 @@ for pscript in "$ROOT/../software_config/caddy_proxy.sh" "$ROOT/../software_conf
   if timeout 3 bash "$pscript" </dev/null >/dev/null 2>&1; then
     echo "FAIL: $pscript without TTY should exit non-zero instead of menu loop"; exit 1
   fi
+  if [ "$(basename "$pscript")" = "caddy_proxy.sh" ]; then
+    grep -q 'cd / && su -s /bin/sh caddy' "$pscript" || { echo "FAIL: $pscript caddy_validate must cd / before su caddy"; exit 1; }
+  fi
 done
 echo "software_config CLI unknown-subcmd & non-TTY guards OK"
 
