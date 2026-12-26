@@ -232,12 +232,12 @@ fi
                 'clvlpt1(){\necho "- ${sxname}vless-reality-vision-$hostname"\n}\nfi\n' + vlpt_more_display + 'if grep ss-2022', "vlpt-more-display-block", 1)
     t = replace(t, 'sbxy="$(get_func sbsnpt; get_func sbsspt;',
                 'sbxy="$(get_func sbvlpt; get_func sbvlpt_more; get_func sbsnpt; get_func sbsspt;', "vlpt-more-sbxy", 1)
-    t = replace(t, 'clxy="$(get_func clsnpt; get_func clvlwsargoencpt; get_func clvlxhargoencpt; get_func clwsencpt; get_func clxhencpt; get_func clxhreaencpt; get_func cludpxcpt; get_func clxcpt; get_func clvlpt; get_func clsspt;',
-                'clxy="$(get_func clsnpt; get_func clwsencpt; get_func clxhencpt; get_func clxhreaencpt; get_func cludpxcpt; get_func clxcpt; get_func clvlpt; get_func clvlpt_more; get_func clsspt;', "vlpt-more-clxy", 1)
+    t = replace(t, 'clxy="$(get_func clnvpt; get_func clsnpt; get_func clvlwsargoencpt; get_func clvlxhargoencpt; get_func clwsencpt; get_func clxhencpt; get_func clxhreaencpt; get_func cludpxcpt; get_func clxcpt; get_func clvlpt; get_func clsspt;',
+                'clxy="$(get_func clnvpt; get_func clsnpt; get_func clwsencpt; get_func clxhencpt; get_func clxhreaencpt; get_func cludpxcpt; get_func clxcpt; get_func clvlpt; get_func clvlpt_more; get_func clsspt;', "vlpt-more-clxy", 1)
     t = replace(t, 'sbgz="$(get_func sbsnpt1; get_func sbsspt1;',
                 'sbgz="$(get_func sbvlpt1; get_func sbvlpt_more_1; get_func sbsnpt1; get_func sbsspt1;', "vlpt-more-sbgz", 1)
-    t = replace(t, 'clgz="$({ get_func clsnpt1; get_func clvlwsargoencpt1; get_func clvlxhargoencpt1; get_func clwsencpt1; get_func clxhencpt1; get_func clxhreaencpt1; get_func cludpxcpt1; get_func clxcpt1; get_func clvlpt1; get_func clsspt1;',
-                'clgz="$({ get_func clsnpt1; get_func clwsencpt1; get_func clxhencpt1; get_func clxhreaencpt1; get_func cludpxcpt1; get_func clxcpt1; get_func clvlpt1; get_func clvlpt_more_1; get_func clsspt1;', "vlpt-more-clgz", 1)
+    t = replace(t, 'clgz="$({ get_func clnvpt1; get_func clsnpt1; get_func clvlwsargoencpt1; get_func clvlxhargoencpt1; get_func clwsencpt1; get_func clxhencpt1; get_func clxhreaencpt1; get_func cludpxcpt1; get_func clxcpt1; get_func clvlpt1; get_func clsspt1;',
+                'clgz="$({ get_func clnvpt1; get_func clsnpt1; get_func clwsencpt1; get_func clxhencpt1; get_func clxhreaencpt1; get_func cludpxcpt1; get_func clxcpt1; get_func clvlpt1; get_func clvlpt_more_1; get_func clsspt1;', "vlpt-more-clgz", 1)
     ctx["vlpt_comma"] = vlpt_comma
     ctx["vlpt_more_xray"] = vlpt_more_xray
     return t
